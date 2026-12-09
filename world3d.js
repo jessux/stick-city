@@ -257,12 +257,16 @@ function loadHumans() { // ponytail: modèles de démo de Three.js (homme Ready 
   }).catch(e => console.warn('personnages 3D indisponibles', e));
 }
 // Recopie les animations du mannequin sur un autre squelette Mixamo (mêmes noms d'os, axes différents) :
-// rotation locale cible = inv(repos monde parent cible)·repos monde parent source · q · inv(repos monde os source)·repos monde os cible
+// rotation locale cible = inv(repos monde parent cible)·inv(C parent)·repos monde parent source · q · inv(repos monde os source)·C·repos monde os cible (C : redressement en pose T)
 function retargetClips(bot, tgt) {
-  const nm = n => n.replace(/^mixamorig:?/, ''), S = {}, Tg = {}, wq = o => o.getWorldQuaternion(new THREE.Quaternion()), fix = {};
+  const nm = n => n.replace(/^mixamorig:?/, ''), S = {}, Tg = {}, wq = o => o.getWorldQuaternion(new THREE.Quaternion()), fix = {}, C = {}, I = new THREE.Quaternion();
   bot.scene.updateMatrixWorld(true); tgt.updateMatrixWorld(true);
   bot.scene.traverse(o => { if (o.isBone) S[nm(o.name)] = o; }); tgt.traverse(o => { if (o.isBone) Tg[nm(o.name)] = o; });
-  for (const k in Tg) if (S[k]) fix[k] = { A: wq(Tg[k].parent).invert().multiply(wq(S[k].parent)), B: wq(S[k]).invert().multiply(wq(Tg[k])), name: Tg[k].name };
+  // repos en pose A (homme Ready Player Me) contre pose T (mannequin) : on redresse d'abord bras et jambes de la cible dans la pose du mannequin
+  const dir = (B, a, b) => B[b].getWorldPosition(new THREE.Vector3()).sub(B[a].getWorldPosition(new THREE.Vector3())).normalize();
+  for (const sd of ['Left', 'Right']) for (const [a, b] of [['Shoulder', 'Arm'], ['Arm', 'ForeArm'], ['ForeArm', 'Hand'], ['Hand', 'HandMiddle1'], ['UpLeg', 'Leg'], ['Leg', 'Foot']])
+    if (S[sd + a] && S[sd + b] && Tg[sd + a] && Tg[sd + b]) C[sd + a] = new THREE.Quaternion().setFromUnitVectors(dir(Tg, sd + a, sd + b), dir(S, sd + a, sd + b));
+  for (const k in Tg) if (S[k]) fix[k] = { A: wq(Tg[k].parent).invert().multiply((C[nm(Tg[k].parent.name)] || I).clone().invert()).multiply(wq(S[k].parent)), B: wq(S[k]).invert().multiply(C[k] || I).multiply(wq(Tg[k])), name: Tg[k].name };
   const lin = o => o.matrixWorld.clone().setPosition(0, 0, 0), Ms = lin(S.Hips.parent), Mt = lin(Tg.Hips.parent).invert();
   const k = Tg.Hips.getWorldPosition(new THREE.Vector3()).y / S.Hips.getWorldPosition(new THREE.Vector3()).y, clips = {};
   for (const c of bot.animations) {
@@ -310,15 +314,17 @@ function poseHuman(g, p, dt) {
   if (u.act.run) u.act.run.timeScale = clamp(sp / 130, .6, 1.6);
   u.mixer.update(down ? 0 : dt);
   const w = WEAP[p.wp] || WEAP[0], gun = p.wp >= 2 && !w.grenade;
+  // on ne vise qu'en attaque (le flic qui veut juste t'arrêter garde son arme au holster) ; le héros vise au clic droit ou en tirant, sinon arme baissée
+  const aim = gun && (p === player ? view3.aim || mouse.down || p.cool > -.6 : p.state === 'attack' && !(p.type === 'cop' && p.target === player && G.stars() < 2));
   if (u.wp !== p.wp) { u.wp = p.wp; u.hold.clear(); u.held.clear(); const m = weapon3(p.wp); if (m) (gun ? u.hold : u.held).add(m); }
-  u.hold.visible = u.held.visible = !down;
+  u.held.visible = !down; u.hold.visible = !down && (aim || p === player);
   if (down) return;
   g.updateMatrixWorld(true);
   const fx = Math.cos(p.face || 0), fz = Math.sin(p.face || 0), B = u.bones; // droite du personnage : (-fz, 0, fx)
   if (p.hands > 0) { pointBone(B.RightArm, -fz * .3, 1, fx * .3); pointBone(B.LeftArm, fz * .3, 1, -fx * .3); B.RightForeArm && B.RightForeArm.quaternion.identity(); B.LeftForeArm && B.LeftForeArm.quaternion.identity(); u.hold.visible = u.held.visible = false; return; }
-  if (gun || p.punch > 0) { pointBone(B.RightArm, fx, p.punch > 0 ? .1 : -.04, fz); if (B.RightForeArm) B.RightForeArm.quaternion.identity(); if (B.RightHand) B.RightHand.quaternion.identity(); }
-  if (gun && p.wp >= 3) { pointBone(B.LeftArm, fx - fz * .5, -.08, fz + fx * .5); if (B.LeftForeArm) B.LeftForeArm.quaternion.identity(); } // armes longues : main gauche sous le canon
-  if (gun && B.RightHand) { B.RightHand.getWorldPosition(_d); g.worldToLocal(_d); u.hold.position.set(_d.x + 1, _d.y, _d.z); } // crosse dans la paume, canon droit devant
+  if (aim || p.punch > 0) { pointBone(B.RightArm, fx, p.punch > 0 ? .1 : -.04, fz); if (B.RightForeArm) B.RightForeArm.quaternion.identity(); if (B.RightHand) B.RightHand.quaternion.identity(); }
+  if (aim && p.wp >= 3) { pointBone(B.LeftArm, fx - fz * .5, -.08, fz + fx * .5); if (B.LeftForeArm) B.LeftForeArm.quaternion.identity(); } // armes longues : main gauche sous le canon
+  if (gun && B.RightHand) { B.RightHand.getWorldPosition(_d); g.worldToLocal(_d); u.hold.position.set(_d.x + 1, _d.y, _d.z); u.hold.rotation.z = aim ? 0 : -1.15; } // baissée : canon vers le sol // crosse dans la paume, canon droit devant
 }
 // ---------- vraies armes : profils de côté extrudés + tubes (x vers l'avant, y vers le haut, origine = la main) ----------
 function heartSprite() {
