@@ -62,18 +62,38 @@ function updateMission(dt) {
   const r = m.update(dt);
   if (r === 'win') endMission(true); else if (r) endMission(false, r);
 }
+const zone = p => districtAt(p.x, p.y);
+const doorAround = (x, y, dmin, dmax) => { const s = randomSpot(x, y, dmin, dmax); return findDoor(s.x, s.y); };
+function waiter(s, extra) { const p = makePed(s.x, s.y, 'civ'); Object.assign(p, { persist: true, state: 'wait' }, extra); peds.push(p); return p; }
 function mDelivery() {
-  const a = randomSpot(player.x, player.y, 300, 1200), b = randomSpot(a.x, a.y, 1800, 3500); let st = 0;
+  const a = doorAround(player.x, player.y, 300, 1200), b = doorAround(a.x, a.y, 1800, 3500), giver = waiter(a), client = waiter(b); let st = 0, warned = 0;
   return {
-    title: 'Livraison', brief: 'Un colis à récupérer puis à livrer avant la fin du chrono. Pas de questions.', obj: 'Récupère le colis',
-    reward: Math.round(dist(a, b) / 4) + 300, time: 45 + dist(a, b) / 240 + dist(player, a) / 200, markers: () => [st ? b : a],
-    update() { if (!st && near(a)) { st = 1; this.obj = 'Livre le colis au point jaune'; sfx('pick'); } else if (st && near(b)) return 'win'; },
+    title: 'Livraison', brief: `Mon neveu t'attend devant un immeuble de ${zone(a)} avec un colis. Le client est à ${zone(b)}. Il n'ouvre pas si tu traînes des flics.`, obj: 'Récupère le colis auprès du contact',
+    reward: Math.round(dist(a, b) / 4) + 300, time: 60 + dist(a, b) / 200 + dist(player, a) / 180, markers: () => [st ? client : giver],
+    update() {
+      if ((!st && giver.dead) || client.dead) return 'Le contact est mort';
+      if (!st && near(giver, 45)) { st = 1; this.obj = `Livre le colis au client (${zone(b)})`; sfx('pick'); note('Colis récupéré'); giver.persist = false; giver.state = 'wander'; wanderTarget(giver); }
+      else if (st && near(client, 45)) { if (!G.stars()) return 'win'; if (!warned) { warned = 1; note('Le client ne veut pas voir de flics : sème-les'); } }
+      else warned = 0;
+    },
+    cleanup() { for (const p of [giver, client]) if (p.persist) { p.persist = false; p.state = 'wander'; wanderTarget(p); } },
   };
 }
-function mEscape() {
+// braquage de supérette : se sert du braquage à main armée (viser sans tirer)
+function mStore() {
+  const d = doorAround(player.x, player.y, 900, 2200), clerk = waiter(d, { clerk: true, tough: false, col: '#e8e8e8', hat: 'cap' }); let st = 0;
   return {
-    title: 'Diversion', brief: "Les flics me collent. Attire-les et sème-les : 3 étoiles d'un coup.", obj: 'Sème la police', reward: 1500, time: 150, markers: () => [],
-    start() { G.heat = Math.max(G.heat, HEAT[3]); alertCops(); }, update() { if (G.stars() === 0) return 'win'; },
+    title: 'Braquage de supérette', brief: `La supérette de ${zone(d)} garde la recette de la semaine. Menace le caissier sans tirer, prends la caisse puis sème la police.`, obj: 'Braque le caissier : vise-le sans tirer',
+    reward: 1500, time: 240, markers: () => [st ? null : clerk],
+    update() {
+      if (!st) {
+        if (clerk.dead) return 'Le caissier est mort, la caisse reste fermée';
+        if (clerk.robbed) { st = 1; this.reward = Math.round(this.reward * rand(.8, 1.3)); G.heat = Math.max(G.heat, HEAT[2]); alertCops(); sfx('siren'); this.obj = `Sème la police avec ${fmt(this.reward)}`; note('Alarme silencieuse : la police arrive'); }
+        return;
+      }
+      if (!G.stars()) return 'win';
+    },
+    cleanup() { clerk.persist = clerk.clerk = false; },
   };
 }
 function mHit() {
@@ -82,7 +102,7 @@ function mHit() {
   for (let i = 0; i < 3; i++) { const g = makePed(s.x + rand(-30, 30), s.y + rand(-30, 30), 'guard'); g.persist = true; peds.push(g); gs.push(g); }
   let alerted = false;
   return {
-    title: 'Contrat', brief: "Un type en haut-de-forme me doit de l'argent. Il a trois gardes du corps armés.", obj: 'Élimine la cible au haut-de-forme', reward: 1800, time: 240, markers: () => [tgt],
+    title: 'Contrat', brief: `Un type en haut-de-forme me doit de l'argent. Il traîne à ${zone(s)} avec trois gardes du corps armés.`, obj: 'Élimine la cible au haut-de-forme', reward: 1800, time: 240, markers: () => [tgt],
     update() {
       if (tgt.dead) return 'win';
       if (!alerted && dist(player, tgt) < 260) { alerted = true; gs.forEach(g => { if (!g.dead) { g.state = 'attack'; g.target = player; } }); tgt.state = 'flee'; tgt.fleeT = 90; }
@@ -95,13 +115,16 @@ function mHit() {
 function mTheft() {
   const c = spawnCarOnRoad('sport', 1200, 2600); if (!c) return mDelivery();
   Object.assign(c, { col: '#d4af37', persist: true, ai: null }); c.vx = c.vy = 0;
-  const drop = randomSpot(c.x, c.y, 1500, 3000); let st = 0;
+  const drop = POIS.filter(p => p.type === 'spray').sort((a, b) => dist(b, c) - dist(a, c))[0]; let st = 0, warned = 0;
   return {
-    title: 'Vol sur commande', brief: "Un client veut le bolide doré garé en ville. L'alarme préviendra la police.", obj: 'Vole le bolide doré', reward: 2200, time: 300, markers: () => [st ? drop : c],
+    title: 'Vol sur commande', brief: `Un client veut le bolide doré garé à ${zone(c)}. Amène-le à la carrosserie de ${zone(drop)}. L'alarme préviendra la police et le receleur n'ouvre pas avec les flics aux trousses.`, obj: 'Vole le bolide doré', reward: 2200, time: 300, markers: () => [st ? drop : c],
     update() {
       if (c.dead) return 'Le bolide est détruit';
       if (!st && player.car === c) { st = 1; this.obj = 'Livre-le au point jaune sans trop l\'abîmer'; G.heat = Math.max(G.heat, HEAT[2]); alertCops(); note('ALARME ! La police arrive'); }
-      if (st && player.car === c && dist(c, drop) < 70) { this.reward = Math.round(this.reward * Math.max(.3, c.hp / c.maxHp)); return 'win'; }
+      if (st && player.car === c && dist(c, drop) < 70) {
+        if (!G.stars()) { this.reward = Math.round(this.reward * Math.max(.3, c.hp / c.maxHp)); return 'win'; }
+        if (!warned) { warned = 1; note('Le receleur attend que tu sèmes la police'); }
+      } else warned = 0;
     },
     cleanup() { c.persist = false; if (dist(c, drop) < 90) { if (player.car === c) exitCar(); cars.splice(cars.indexOf(c), 1); } },
   };
@@ -225,7 +248,7 @@ function interact() {
   else if (p.type === 'police') openMenu('Commissariat', G.stars() ? 'Tu veux te rendre ? Amende : ' + fmt(G.stars() * 400) : 'Rien à signaler.', G.stars() ? [{ label: 'Payer l\'amende et effacer les étoiles', right: fmt(G.stars() * 400), disabled: G.money < G.stars() * 400, fn: () => { G.money -= G.stars() * 400; calmCops(); } }] : []);
   else if (CONTACTS[p.type]) brief(p.type);
 }
-const CONTACTS = { boss: { name: 'Le Parrain', pool: [mHit, mTheft] }, lou: { name: 'Mama Lou', pool: [mDelivery, mEscape, mDelivery] }, turbo: { name: 'Turbo', pool: [mRace] } };
+const CONTACTS = { boss: { name: 'Le Parrain', pool: [mHit, mTheft] }, lou: { name: 'Mama Lou', pool: [mDelivery, mStore] }, turbo: { name: 'Turbo', pool: [mRace] } };
 function brief(key) {
   if (G.mission) return openMenu(CONTACTS[key].name, "Finis d'abord ce que tu as commencé.", []);
   const m = pick(CONTACTS[key].pool)(); m.contact = true; m.reward = Math.round(m.reward * (1 + G.done * .08));

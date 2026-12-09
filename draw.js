@@ -258,12 +258,23 @@ function drawMinimap() {
   const bp = (x, y, clampEdge) => { let bx = (x - me.x) / T * MM, by = (y - me.y) / T * MM; const d = Math.hypot(bx, by); if (d > r - 6) { if (!clampEdge) return null; bx *= (r - 6) / d; by *= (r - 6) / d; } return [cx + bx, cy + by]; };
   ctx.save(); circ(cx, cy, r); ctx.fillStyle = '#1f5f8f'; ctx.fill(); ctx.clip();
   ctx.drawImage(mini, cx - me.x / T * MM, cy - me.y / T * MM);
+  const ms = G.mission ? G.mission.markers().filter(Boolean) : []; if (G.gps) ms.push(G.gps);
+  if (ms[0]) { // itinéraire GPS : on descend le champ de distance depuis l'objectif jusqu'au joueur
+    let x = Math.floor(ms[0].x / T), y = Math.floor(ms[0].y / T);
+    const at = () => [cx + ((x + .5) * T - me.x) / T * MM, cy + ((y + .5) * T - me.y) / T * MM];
+    ctx.beginPath(); ctx.moveTo(...at());
+    for (let s = 0; s < 500 && flow[y * N + x] > 0; s++) {
+      const cur = flow[y * N + x]; let nx = x, ny = y;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const v = flow[(y + dy) * N + x + dx]; if (v >= 0 && v < cur) { nx = x + dx; ny = y + dy; break; } }
+      if (nx === x && ny === y) break; x = nx; y = ny; ctx.lineTo(...at());
+    }
+    ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; ctx.lineWidth = 5; ctx.stroke(); ctx.strokeStyle = '#ffe14a'; ctx.lineWidth = 3; ctx.stroke();
+  }
   for (const p of POIS) { const b = bp(p.x, p.y, false); if (b) { ctx.fillStyle = p.col; ctx.fillRect(b[0] - 4, b[1] - 4, 8, 8); } }
   const blink = Math.floor(now * 4) % 2;
   for (const p of peds) if (!p.dead && isCop(p) && p.state === 'attack') { const b = bp(p.x, p.y); if (b) { ctx.fillStyle = blink ? '#ff3a4a' : '#3a7bff'; ctx.fillRect(b[0] - 2, b[1] - 2, 4, 4); } }
   for (const c of cars) if (c.siren && !c.dead) { const b = bp(c.x, c.y); if (b) { ctx.fillStyle = blink ? '#3a7bff' : '#ff3a4a'; circ(b[0], b[1], 3.5); ctx.fill(); } }
   for (const h of helis) { const b = bp(h.x, h.y, true); ctx.fillStyle = '#ff3a4a'; circ(b[0], b[1], 4); ctx.fill(); }
-  const ms = G.mission ? G.mission.markers().filter(Boolean) : []; if (G.gps) ms.push(G.gps);
   for (const m of ms) { const b = bp(m.x, m.y, true); ctx.fillStyle = '#ffe14a'; ctx.strokeStyle = '#111'; circ(b[0], b[1], 5); ctx.fill(); ctx.stroke(); }
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(player.car ? player.car.a : player.face);
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-5, -5); ctx.lineTo(-5, 5); ctx.fill(); ctx.restore();

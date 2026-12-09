@@ -339,6 +339,16 @@ function updatePed(p, dt) {
   p.cool -= dt; if (p.punch > 0) p.punch -= dt;
   if (p.hands > 0) { p.vx = p.vy = 0; if ((p.hands -= dt) <= 0) { p.state = 'flee'; p.fleeT = 7; p.fx = player.x; p.fy = player.y; } return; } // mains en l'air
   if (p.held > 0) { p.held -= dt; p.vx = p.vy = 0; return; } // tenu en joue
+  if ((p.dodgeT = (p.dodgeT ?? rand(0, .15)) - dt) < 0 && !p.persist && p.state !== 'attack' && p.stun <= 0) { // s'écarter d'une voiture lancée
+    p.dodgeT = .15;
+    for (const c of cars) {
+      const v = carSpeed(c); if (v < 100 || Math.abs(c.x - p.x) > 170 || Math.abs(c.y - p.y) > 170) continue;
+      const rx = p.x - c.x, ry = p.y - c.y, t = (rx * c.vx + ry * c.vy) / (v * v); if (t < 0 || t > .9) continue;
+      let lx = rx - c.vx * t, ly = ry - c.vy * t; const ld = Math.hypot(lx, ly); if (ld > 34) continue;
+      if (ld < 1) { lx = -c.vy; ly = c.vx; }
+      p.fleeT = p.state === 'flee' ? Math.max(p.fleeT, .7) : .7; p.state = 'flee'; p.fx = p.x - lx; p.fy = p.y - ly; break;
+    }
+  }
   let mx = 0, my = 0, sp = p.speed;
   if (p.stun > 0) { p.stun -= dt; p.vx *= Math.exp(-6 * dt); p.vy *= Math.exp(-6 * dt); }
   else if (p.state === 'wander') {

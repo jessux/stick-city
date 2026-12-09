@@ -133,7 +133,7 @@ function exitCar() {
   c.driver = null; player.car = null;
 }
 // cible dans le viseur : piéton ou voiture avec conducteur
-function lockOn(from, a, cone = .15) {
+function lockOn(from, a, cone = TOUCH ? .28 : .15) { // visée assistée plus large au doigt
   let best = null, bd = cone;
   for (const t of peds.concat(cars)) {
     if (t.dead || t.car || (t.kind === 'car' && (!t.driver || t === player.car))) continue;
@@ -146,7 +146,7 @@ function lockOn(from, a, cone = .15) {
 // braquage : viser un passant ou un conducteur sans tirer
 function holdUp(dt, t) {
   const p = player, w = WEAP[p.wp];
-  if (p.car || !view3.aim || mouse.down || p.wp < 2 || w.grenade || (t && (t.robbed || t.persist))) t = null;
+  if (p.car || !view3.aim || mouse.down || p.wp < 2 || w.grenade || (t && (t.robbed || (t.persist && !t.clerk)))) t = null;
   const c = t && t.kind === 'car' ? t : null;
   if (t && (dist(t, p) > (c ? 170 : 220) || (c && (carSpeed(c) > 70 || c.driver.type !== 'civ' || c.driver.persist)))) t = null;
   if (t !== G.hold.t) G.hold = { t, time: 0 };
@@ -295,6 +295,7 @@ function update(dt) {
     if (sp) {
       G.sprayCD = 5;
       if (G.money < 150) note('Carrosserie : $150 nécessaires');
+      else if (G.stars() && G.seen) { note('Carrosserie : pas avec les flics en vue'); G.sprayCD = 2; }
       else { G.money -= 150; const c = player.car; c.hp = c.maxHp; c.burning = 0; c.col = pick(MODELS[c.model].cols.concat(['#d9473f', '#3f7fd9', '#59a84a', '#222'])); if (G.stars()) { calmCops(); toast('NOUVELLE PEINTURE', 'Étoiles effacées  -$150'); } else note('Réparée et repeinte  -$150'); sfx('cash'); }
     }
   }
