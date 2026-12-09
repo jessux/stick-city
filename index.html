@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Stick City</title>
+<meta name="claude:search" content="Jeu de monde ouvert en 3D à la troisième personne avec des personnages bâtons dans une ville générée. On marche ou conduit caméra derrière le personnage, on vole des voitures, on échappe à la police avec des étoiles de recherche, on fait des missions, courses, taxi et contrats. Bac à sable d'action criminelle low-poly avec cycle jour-nuit, minicarte et vue du dessus en option.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* VOICE: arcade, nerveux, nocturne
+   IDEA: une ville vue du ciel, néons et sirènes
+   PICTURE: le jeu plein écran
+   COLOUR and TYPE: asphalte sombre, jaune taxi en accent, Rubik
+   LAYOUT: canvas plein écran, HUD en coins, menus centrés */
+@import url('https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap');
+html,body{margin:0;height:100%;overflow:hidden;background:#0d0f14;color:#fff;font:15px/1.4 Rubik,system-ui,sans-serif}
+#c{position:fixed;inset:0;z-index:1;display:block;cursor:crosshair}
+.panel,#title{z-index:2}
+[hidden]{display:none!important}
+.panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(13,15,22,.95);border:2px solid #ffc93c;border-radius:12px;padding:18px 22px;width:min(420px,92vw);max-height:86vh;overflow:auto}
+.panel h2{margin:0 0 6px;color:#ffc93c;font-weight:800;font-size:24px}
+.panel p{margin:4px 0 10px;color:#cfd3dc}
+.panel button{display:flex;justify-content:space-between;gap:10px;width:100%;margin:6px 0;padding:10px 12px;min-height:44px;background:#1d2230;color:#fff;border:1px solid #3a4256;border-radius:8px;cursor:pointer;font:inherit;text-align:left}
+.panel button:hover,.panel button:focus-visible{background:#2b3348;outline:2px solid #ffc93c}
+.panel button:disabled{opacity:.4;cursor:default}
+.panel .k{color:#ffc93c}
+#title{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#2a1f4a,#0d0f14 70%)}
+#title .box{text-align:center;padding:20px;max-width:640px}
+#title h1{font-size:clamp(48px,10vw,96px);margin:0;line-height:1;font-weight:800;color:#ffc93c;text-shadow:4px 4px 0 #e8364f}
+#title .keys{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;text-align:left;margin:18px auto;max-width:420px;color:#cfd3dc}
+#title .keys b{color:#fff}
+#title button{font:800 18px Rubik,sans-serif;padding:12px 26px;margin:6px;border-radius:10px;border:0;background:#ffc93c;color:#111;cursor:pointer}
+#title button.alt{background:#2b3348;color:#fff}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="menu" class="panel" hidden></div>
+<div id="title"><div class="box">
+  <h1>STICK CITY</h1>
+  <p>Monde ouvert, police, missions, voitures. Fais ce que tu veux.</p>
+  <div class="keys">
+    <b>ZQSD / WASD / flèches</b><span>Marcher, conduire</span>
+    <b>Maj</b><span>Courir</span>
+    <b>Souris</b><span>Tourner la caméra</span>
+    <b>Clic gauche / droit</b><span>Tirer, frapper / viser de près</span>
+    <b>V</b><span>Vue 3e personne / vue du dessus</span>
+    <b>1-8 / molette</b><span>Changer d'arme</span>
+    <b>F</b><span>Entrer / voler / sortir d'un véhicule</span>
+    <b>E</b><span>Interagir (missions, boutiques)</span>
+    <b>Espace</b><span>Frein à main</span>
+    <b>H</b><span>Klaxon</span>
+    <b>T</b><span>Taxi / justicier / ambulance selon le véhicule</span>
+    <b>M</b><span>Carte</span>
+    <b>P / Échap</b><span>Pause</span>
+  </div>
+  <button id="bNew">Nouvelle partie</button><button id="bLoad" class="alt" hidden>Continuer</button>
+</div></div>
+<script src="core.js"></script>
+<script src="ents.js"></script>
+<script src="missions.js"></script>
+<script src="draw.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="world3d.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
