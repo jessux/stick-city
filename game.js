@@ -26,8 +26,9 @@ function crime(v, x = player.x, y = player.y, needWitness = false) {
   if (G.stars() > before) { sfx('siren'); alertCops(); }
 }
 function alertCops() {
-  for (const p of peds) if (!p.dead && isCop(p) && dist(p, player) < 700) { p.state = 'attack'; p.target = player; }
-  for (const c of cars) if (c.model === 'police' && c.ai === 'traffic' && c.driver && dist(c, player) < 900) { c.ai = 'chase'; c.siren = true; }
+  const R = G.stars() < 2 ? 400 : 700; // 1 étoile : seuls les flics tout proches réagissent
+  for (const p of peds) if (!p.dead && isCop(p) && dist(p, player) < R) { p.state = 'attack'; p.target = player; }
+  for (const c of cars) if (c.model === 'police' && c.ai === 'traffic' && c.driver && dist(c, player) < R + 200) { c.ai = 'chase'; c.siren = true; }
 }
 function calmCops() {
   G.heat = 0; G.lostT = 0;
@@ -45,7 +46,7 @@ function updateWanted(dt) {
       || helis.some(h => !h.dead && !h.leave && dist(h, me) < 650);
   }
   if (G.seen) G.lostT = 0;
-  else if ((G.lostT += dt) > 6 + s * 2.5) { G.lostT = 0; if (s === 1) { calmCops(); note('Police semée'); } else G.heat = HEAT[s - 1]; }
+  else if ((G.lostT += dt) > (s === 1 ? 4 : 6 + s * 2.5)) { G.lostT = 0; if (s === 1) { calmCops(); note('Police semée'); } else G.heat = HEAT[s - 1]; }
   if ((G.sirenT -= dt) <= 0) { G.sirenT = .9; if (cars.some(c => c.siren && !c.dead && dist(c, player) < 700)) sfx('siren', .6); }
   if ((G.dispT -= dt) > 0) return;
   G.dispT = 1.5;
@@ -55,7 +56,7 @@ function updateWanted(dt) {
     if (c) { c.driver = makePed(c.x, c.y, swat ? 'swat' : 'cop'); c.driver.car = c; c.crew = swat ? 3 : 1; c.ai = 'chase'; c.siren = true; }
   }
   const foot = peds.filter(p => !p.dead && isCop(p) && p.state === 'attack').length;
-  if (foot < s * 2) { const sp = randomSpot(player.x, player.y, 450, 750, [SIDE]); if (sp) { const p = makePed(sp.x, sp.y, s >= 5 ? 'swat' : 'cop'); p.state = 'attack'; p.target = player; peds.push(p); } }
+  if (s >= 2 && foot < s * 2) { /* pas de renforts à pied à 1 étoile */ const sp = randomSpot(player.x, player.y, 450, 750, [SIDE]); if (sp) { const p = makePed(sp.x, sp.y, s >= 5 ? 'swat' : 'cop'); p.state = 'attack'; p.target = player; peds.push(p); } }
   if (s >= 4 && helis.filter(h => !h.dead && !h.leave).length < (s >= 5 ? 2 : 1)) helis.push({ x: player.x + rand(-900, 900), y: player.y - 900, vx: 0, vy: 0, hp: 450, rot: 0, a: 0, cool: 2 });
   alertCops();
 }
@@ -257,7 +258,7 @@ function update(dt) {
   for (const c of cars) {
     if (c.driver && c.driver !== player && c.driver.dead) { const d = c.driver; c.driver = null; c.ai = null; d.car = null; d.x = c.x + 20; d.y = c.y; peds.push(d); }
     updateCarAI(c, dt);
-    if (c.ai === 'chase' && c.driver && dist(c, player.car || player) < 110 && carSpeed(c) < 90) { // les flics descendent
+    if (c.ai === 'chase' && c.driver && dist(c, player.car || player) < 150 && carSpeed(c) < 90) { // les flics descendent
       const d = ejectDriver(c, false); d.state = 'attack'; d.target = player;
       for (let i = 0; i < c.crew; i++) { const e = makePed(d.x + rand(-12, 12), d.y + rand(-12, 12), d.type); e.state = 'attack'; e.target = player; peds.push(e); }
       c.crew = 0;

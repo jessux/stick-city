@@ -133,7 +133,7 @@ function carVsPed(c, p) {
     if (d >= r) continue;
     const sp = carSpeed(c);
     p.x += dx / d * (r - d); p.y += dy / d * (r - d);
-    if (sp > 90 && !p.dead) {
+    if (sp > 90 && !p.dead && !(p === player && c.siren)) { // la police n'écrase pas le joueur
       p.vx = c.vx * .8 + dx / d * 120; p.vy = c.vy * .8 + dy / d * 120; p.stun = .6;
       damagePed(p, sp * .13, c.driver); sfx('hit');
       c.vx *= .9; c.vy *= .9;
@@ -193,6 +193,7 @@ function aiPursue(c, dt, sign) {
   const tp = sign < 0 && d < 320 && lineClear(c.x, c.y, tgt.x, tgt.y) ? tgt : flowTarget(c.x, c.y, sign, 3);
   let steer = steerTo(c, tp.x, tp.y), thr = Math.abs(angDiff(Math.atan2(tp.y - c.y, tp.x - c.x), c.a)) > 1.3 ? .5 : 1;
   const fwd = c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a);
+  if (sign < 0 && !player.car && d < 150) { driveCar(c, fwd > 20 ? -1 : 0, steer, false, dt); return; } // joueur à pied : la police freine et descend
   if (c.revT > 0) { c.revT -= dt; thr = -1; steer = -steer; }
   else if (Math.abs(fwd) < 25) { c.stuckT += dt; if (c.stuckT > 1) { c.revT = .9; c.stuckT = 0; } }
   else c.stuckT = 0;
