@@ -153,10 +153,10 @@ function drawStick(p) {
   }
   const sw = Math.sin(p.anim) * 5, a = p.face || 0, ca = Math.cos(a), sa = Math.sin(a), hipY = y - 10, shY = y - 19;
   const reach = p.punch > 0 ? 15 : 10, hx = x + ca * reach, hy = shY + sa * reach * .55;
-  const s = [[x, hipY, x - 3 + sw, y], [x, hipY, x + 3 - sw, y], [x, hipY, x, y - 21], [x, shY, hx, hy], [x, shY, x - ca * 5 - sw * .4, shY + 8]];
+  const s = [[x, hipY, x - 3 + sw, y], [x, hipY, x + 3 - sw, y], [x, hipY, x, y - 21]].concat(p.hands > 0 ? [[x, shY, x - 6, shY - 11], [x, shY, x + 6, shY - 11]] : [[x, shY, hx, hy], [x, shY, x - ca * 5 - sw * .4, shY + 8]]);
   strokeSegs(s, '#111', 5); strokeSegs(s, p.col, 2.8);
   const w = WEAP[p.wp];
-  if (p.wp > 0 && !w.grenade) { const len = w.melee ? 14 : w.rocket ? 18 : p.wp >= 4 ? 15 : 8; ctx.lineCap = 'round'; strokeSegs([[hx, hy, hx + ca * len, hy + sa * len * .55]], w.melee ? '#a0703a' : '#1a1a1a', w.rocket ? 5 : 3); }
+  if (p.wp > 0 && !w.grenade && !(p.hands > 0)) { const len = w.melee ? 14 : w.rocket ? 18 : p.wp >= 4 ? 15 : 8; ctx.lineCap = 'round'; strokeSegs([[hx, hy, hx + ca * len, hy + sa * len * .55]], w.melee ? '#a0703a' : '#1a1a1a', w.rocket ? 5 : 3); }
   ctx.fillStyle = p.col; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.5; circ(x, y - 27, 5.5); ctx.fill(); ctx.stroke();
   drawHat(p.hat, x, y - 27);
 }
@@ -173,7 +173,33 @@ function icon(x, y, bg, g, fg = '#fff') {
   ctx.fillStyle = bg; circ(x, y, 11); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
   ctx.fillStyle = fg; ctx.font = '800 13px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(g, x, y + 1); ctx.textBaseline = 'alphabetic';
 }
-const PK = { cash: ['#2f9e44', '$'], health: ['#fff', '+', '#e8243c'], armor: ['#3a7bff', '◆'], bribe: ['#ffc93c', '★', '#111'], package: ['#8a5a2b', '?'], rampage: ['#b0102a', '☠'] };
+// ---------- images du butin (vue du dessus et 3D) ----------
+const EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const LOOT = { cash: ['#2f9e44', '💵'], health: ['#ffffff', '❤️'], armor: ['#3a7bff', '🛡️'], bribe: ['#1b2a4a', '⭐'], package: ['#c98a4b', '📦'], rampage: ['#b0102a', '💀'] }, lootCache = {};
+const lootKey = k => k.type === 'weapon' ? 'w' + k.wi : k.type;
+function lootCanvas(k) {
+  const key = lootKey(k); if (lootCache[key]) return lootCache[key];
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const [bg, emo] = k.type === 'weapon' ? ['#ffc93c', k.wi === 7 ? '💣' : null] : LOOT[k.type];
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(64, 68, 58, 0, 7); g.fill();
+  g.fillStyle = bg; g.strokeStyle = '#fff'; g.lineWidth = 7; g.beginPath(); g.arc(64, 62, 54, 0, 7); g.fill(); g.stroke();
+  if (emo) { g.font = `62px ${EMO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(emo, 64, 66); }
+  else weaponIcon(g, k.wi);
+  return lootCache[key] = c;
+}
+function weaponIcon(g, wi) { // silhouettes dessinées (l'emoji pistolet est un pistolet à eau)
+  if (wi === 1) { g.save(); g.translate(64, 62); g.rotate(-.7); g.fillStyle = '#8a5a2b'; g.beginPath(); g.moveTo(-44, -3); g.lineTo(28, -9); g.quadraticCurveTo(44, 0, 28, 9); g.lineTo(-44, 3); g.fill(); g.restore(); return; }
+  if (wi === 6) { g.fillStyle = '#4b5a2a'; g.fillRect(14, 50, 90, 16); g.fillStyle = '#16181d'; g.fillRect(48, 66, 10, 18); g.fillStyle = '#c33'; g.beginPath(); g.moveTo(104, 46); g.lineTo(118, 58); g.lineTo(104, 70); g.fill(); return; }
+  const [L, mag, stock, scope, pump] = { 2: [44, 0, 0, 0, 0], 3: [58, 1, 12, 0, 0], 4: [78, 0, 20, 0, 1], 5: [78, 1, 20, 1, 0] }[wi] || [44, 0, 0, 0, 0];
+  const x0 = 64 - (L + stock) / 2 + stock;
+  g.fillStyle = '#16181d';
+  g.fillRect(x0, 48, L, 12);
+  g.beginPath(); g.moveTo(x0 + 3, 58); g.lineTo(x0 + 16, 58); g.lineTo(x0 + 12, 86); g.lineTo(x0 - 1, 86); g.fill();
+  if (mag) g.fillRect(x0 + L * .42, 58, 9, 24);
+  if (stock) { g.beginPath(); g.moveTo(x0, 50); g.lineTo(x0 - stock, 55); g.lineTo(x0 - stock, 72); g.lineTo(x0, 60); g.fill(); }
+  if (scope) { g.fillRect(x0 + L * .28, 37, 26, 7); g.fillRect(x0 + L * .28 + 6, 43, 4, 6); }
+  if (pump) g.fillRect(x0 + L * .55, 60, 20, 7);
+}
 function drawWorldMarkers() {
   for (const p of POIS) {
     if (!inView(p.x, p.y)) continue;
@@ -184,8 +210,7 @@ function drawWorldMarkers() {
   for (const k of pickups) {
     if (k.hidden > 0 || !inView(k.x, k.y)) continue;
     const by = k.y - 10 + Math.sin(now * 3 + k.x) * 3;
-    if (k.type === 'weapon') icon(k.x, by, '#333', String(k.wi + 1), '#ffc93c');
-    else { const [bg, g, fg] = PK[k.type]; icon(k.x, by, bg, g, fg); }
+    ctx.drawImage(lootCanvas(k), k.x - 12, by - 12, 24, 24);
   }
 }
 function drawObjective() {
@@ -289,6 +314,7 @@ function drawHUD() {
   let y = H - 34;
   if (G.prompt) { ctx.font = `500 17px ${F}`; const tw = ctx.measureText(G.prompt).width + 28; ctx.fillStyle = 'rgba(10,12,20,.8)'; rr(W / 2 - tw / 2, y - 22, tw, 32, 8); ctx.fill(); txt(G.prompt, W / 2, y, `500 17px ${F}`, '#ffc93c', 'center'); y -= 40; }
   for (const n of [...G.notes].reverse()) { txt(n.s, W / 2, y, `500 16px ${F}`, `rgba(255,255,255,${Math.min(1, n.t)})`, 'center'); y -= 24; }
+  if (G.hold.time > 0 && !G.hold.t.robbed) txt('BRAQUAGE…  ' + '■'.repeat(Math.ceil(G.hold.time / .6 * 6)), W / 2, H * .62 - 32, `800 22px ${F}`, '#ffc93c', 'center');
   if (G.bustT > 0) txt('ARRESTATION…  ' + '■'.repeat(Math.ceil(G.bustT / 1.2 * 6)), W / 2, H * .62, `800 22px ${F}`, '#4fa3ff', 'center');
   if (G.toastT > 0) {
     ctx.globalAlpha = Math.min(1, G.toastT);

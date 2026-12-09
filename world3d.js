@@ -177,6 +177,7 @@ function poseStick(g, p) {
   const moving = Math.hypot(p.vx || 0, p.vy || 0) > 5, sw = moving ? Math.sin(p.anim) * .7 : 0;
   u.body.position.y = moving ? Math.abs(Math.sin(p.anim)) * .7 : 0;
   u.legL.rotation.z = sw; u.legR.rotation.z = -sw; u.armL.rotation.z = -sw * .8;
+  if (p.hands > 0) { u.armR.rotation.z = u.armL.rotation.z = 2.9; u.gun.visible = false; return; }
   const w = WEAP[p.wp], gun = p.wp >= 2 && !w.grenade;
   u.armR.rotation.z = p.punch > 0 ? Math.PI / 2 : gun ? Math.PI / 2 - .1 : w.melee && p.wp === 1 ? .5 : sw * .8;
   const L = GUN_LEN[p.wp];
@@ -215,7 +216,8 @@ function makeHeli() {
   beam.position.y = -75; g.add(beam);
   g.userData = { rot, beam }; return g;
 }
-const PKC = { cash: '#2f9e44', health: '#ff4d5e', armor: '#3a7bff', weapon: '#ffc93c', bribe: '#ffe14a', package: '#8a5a2b', rampage: '#b0102a' };
+const lootMats = {};
+const lootSprite = k => { const key = lootKey(k), m = lootMats[key] || (lootMats[key] = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lootCanvas(k)), transparent: true })); const s = new THREE.Sprite(m); s.scale.set(15, 15, 1); return s; };
 function makeMarker() {
   const g = new THREE.Group();
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 260, 24, 1, true), beamMat); beam.position.y = 130; g.add(beam);
@@ -227,13 +229,7 @@ function makeMarker() {
 function aim3(from) {
   cam3.getWorldDirection(_V);
   const px = cam3.position.x + _V.x * 600, pz = cam3.position.z + _V.z * 600;
-  let a = Math.atan2(pz - from.y, px - from.x), best = null, bd = .15;
-  for (const p of peds) {
-    if (p.dead || p.car) continue;
-    const d = dist(p, from); if (d > 650 || d < 4) continue;
-    const da = Math.abs(angDiff(Math.atan2(p.y - from.y, p.x - from.x), a));
-    if (da < bd && lineClear(from.x, from.y, p.x, p.y)) { bd = da; best = p; }
-  }
+  const a = Math.atan2(pz - from.y, px - from.x), best = lockOn(from, a);
   R3.lock = best; return best ? Math.atan2(best.y - from.y, best.x - from.x) : a;
 }
 function look3(dx, dy) { view3.yaw += dx * .0025; view3.pitch = clamp(view3.pitch + dy * .002, -.15, 1.2); view3.idle = 0; }
@@ -285,8 +281,7 @@ function render3D() {
   for (const h of helis) { const g = obj3(h, makeHeli, 'h'); g.position.set(h.x, 150, h.y); g.rotation.y = -h.a; g.userData.rot.rotation.y = h.rot; g.userData.beam.visible = dk > .2; }
   for (const k of pickups) {
     if (k.hidden > 0 || Math.abs(k.x - player.x) > 900 || Math.abs(k.y - player.y) > 900) continue;
-    const g = obj3(k, () => { const m = new THREE.Mesh(k.type === 'cash' || k.type === 'package' ? GEO.box : GEO.oct, basic(PKC[k.type])); if (m.geometry === GEO.box) m.scale.set(7, 4, 5); return m; }, k.type);
-    g.position.set(k.x, 8 + Math.sin(t * 3 + k.x) * 2, k.y); g.rotation.y = t * 2;
+    obj3(k, () => lootSprite(k), lootKey(k)).position.set(k.x, 12 + Math.sin(t * 3 + k.x) * 2, k.y);
   }
   for (const gr of grenades) { const m = obj3(gr, () => new THREE.Mesh(GEO.head, lam('#2b3a1f')), 'g'); m.scale.setScalar(.7); m.position.set(gr.x, 3 + Math.max(0, Math.sin((1.6 - gr.fuse) / .9 * Math.PI)) * 22, gr.y); }
   const ms = G.mission ? G.mission.markers().filter(Boolean) : [];

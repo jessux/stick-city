@@ -2,7 +2,7 @@
 const HEAT = [0, 1, 4, 10, 20, 35];
 const G = {
   money: 500, heat: 0, lostT: 0, seen: false, seenT: 0, dispT: 0, time: 9 * 60, done: 0, pk: [], style: { col: '#ffffff', hat: null },
-  mission: null, pending: null, paused: false, map: false, menu: false, started: false, dead: 0, deadMsg: '', bustT: 0,
+  mission: null, pending: null, hold: { t: null, time: 0 }, paused: false, map: false, menu: false, started: false, dead: 0, deadMsg: '', bustT: 0,
   zone: '', zoneT: 0, flash: null, toastT: 0, toastA: '', toastB: '', notes: [], prompt: '', sprayCD: 0, popT: 0, flowT: 0, sirenT: 0,
   stats: { kills: 0, cops: 0, cars: 0, missions: 0 }, seed: 0, god: false, rain: 0, rainT: 200, gps: null,
   stars() { let s = 0; for (let i = 1; i <= 5; i++) if (this.heat >= HEAT[i]) s = i; return s; },
@@ -131,6 +131,37 @@ function exitCar() {
   Object.assign(player, { x, y, vx: 0, vy: 0 });
   c.driver = null; player.car = null;
 }
+// cible dans le viseur : piéton ou voiture avec conducteur
+function lockOn(from, a, cone = .15) {
+  let best = null, bd = cone;
+  for (const t of peds.concat(cars)) {
+    if (t.dead || t.car || (t.kind === 'car' && (!t.driver || t === player.car))) continue;
+    const d = dist(t, from); if (d > 650 || d < 4) continue;
+    const da = Math.abs(angDiff(Math.atan2(t.y - from.y, t.x - from.x), a));
+    if (da < bd && lineClear(from.x, from.y, t.x, t.y)) { bd = da; best = t; }
+  }
+  return best;
+}
+// braquage : viser un passant ou un conducteur sans tirer
+function holdUp(dt, t) {
+  const p = player, w = WEAP[p.wp];
+  if (p.car || !view3.aim || mouse.down || p.wp < 2 || w.grenade || (t && (t.robbed || t.persist))) t = null;
+  const c = t && t.kind === 'car' ? t : null;
+  if (t && (dist(t, p) > (c ? 170 : 220) || (c && (carSpeed(c) > 70 || c.driver.type !== 'civ' || c.driver.persist)))) t = null;
+  if (t !== G.hold.t) G.hold = { t, time: 0 };
+  if (!t || (G.hold.time += dt) < .6) return;
+  t.robbed = true; crime(1, t.x, t.y, true);
+  if (c) {
+    if (Math.random() < .55) { const d = ejectDriver(c, false); d.robbed = true; d.hands = 1.2; note('Il te laisse sa voiture — [F] pour monter'); }
+    else { c.ai = 'flee'; c.fleeT = 8; c.ignore = 1; note('Il démarre en trombe !'); }
+  } else if (t.type !== 'civ') provoke(t, p);
+  else if (t.tough && Math.random() < .6) { if (Math.random() < .35) t.wp = 2; provoke(t, p); note(t.wp ? 'Il sort une arme !' : 'Il veut se battre !'); }
+  else {
+    t.hands = 1.8; t.face = Math.atan2(p.y - t.y, p.x - t.x);
+    pickups.push({ x: t.x + Math.cos(t.face) * 12, y: t.y + Math.sin(t.face) * 12, type: 'cash', val: ri(15, 80) + (Math.random() < .1 ? 200 : 0), t: 30 });
+    note('Il lâche son argent !'); sfx('cash');
+  }
+}
 function updatePlayer(dt) {
   const p = player; if (p.dead) return;
   for (let i = 0; i < 8; i++) if (pressed.has('Digit' + (i + 1)) && p.ammo[i] > 0) p.wp = i;
@@ -141,6 +172,7 @@ function updatePlayer(dt) {
   if (!(p.ammo[p.wp] > 0)) p.wp = 0;
   const from = p.car || p, wx = (mouse.x - W / 2) / cam.z + cam.x, wy = (mouse.y - H / 2) / cam.z + cam.y, aim = R3.on ? aim3(from) : Math.atan2(wy - from.y, wx - from.x);
   const w = WEAP[p.wp];
+  holdUp(dt, R3.on ? R3.lock : lockOn(from, aim));
   p.cool -= dt; if (p.punch > 0) p.punch -= dt;
   if (mouse.down && p.cool <= 0 && !(p.car && w.melee) && (w.auto || mouse.clicked)) {
     fire(p, aim); p.cool = w.rate; if (!w.melee) p.ammo[p.wp]--;
