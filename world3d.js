@@ -246,6 +246,12 @@ function loadHumans() { // ponytail: modèles de démo de Three.js (homme Ready 
       return { scene: g.scene, clips: retargetClips(bot, g.scene), yaw: Math.PI / 2, scale: h / new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3()).y };
     };
     HUM.models = { man: prep(man, 25), wom: prep(wom, 23.5) }; HUM.ok = true;
+    new THREE.FBXLoader().load('models/hero.fbx', fbx => { // le héros : modèle Tripo, squelette posé par Mixamo, textures Tripo
+      const tx = f => new THREE.TextureLoader().load('models/hero_' + f + '.jpg');
+      const mat = new THREE.MeshStandardMaterial({ map: srgb(tx('base')), normalMap: tx('nor'), roughnessMap: tx('rough'), metalness: 0 });
+      fbx.traverse(o => { if (o.isMesh) o.material = mat; });
+      HUM.models.hero = prep({ scene: fbx }, 25);
+    }, undefined, e => console.warn('héros 3D indisponible', e));
   }).catch(e => console.warn('personnages 3D indisponibles', e));
 }
 // Recopie les animations du mannequin sur un autre squelette Mixamo (mêmes noms d'os, axes différents) :
@@ -271,7 +277,7 @@ function retargetClips(bot, tgt) {
 }
 const PANTS = ['#2b3442', '#1d1f24', '#4a5a73', '#5b4a3a', '#3b4636', '#6b6f78'];
 const seed3 = p => p.seed3 || (p.seed3 = Math.random());
-const humanKind = p => p !== player && !isCop(p) && p.type !== 'guard' && seed3(p) < .4 ? 'wom' : 'man';
+const humanKind = p => p === player && HUM.models.hero ? 'hero' : p !== player && !isCop(p) && p.type !== 'guard' && seed3(p) < .4 ? 'wom' : 'man';
 function makeHuman(p) {
   const H = HUM.models[humanKind(p)], g = new THREE.Group(), piv = new THREE.Group(), inner = THREE.SkeletonUtils.clone(H.scene), lk = seed3(p);
   inner.rotation.y = H.yaw; inner.scale.setScalar(H.scale); piv.add(inner); g.add(piv);
