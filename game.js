@@ -2,7 +2,7 @@
 const HEAT = [0, 1, 4, 10, 20, 35];
 const G = {
   money: 500, heat: 0, lostT: 0, seen: false, seenT: 0, dispT: 0, time: 9 * 60, done: 0, pk: [], style: { col: '#ffffff', hat: null },
-  mission: null, pending: null, hold: { t: null, time: 0 }, paused: false, map: false, menu: false, started: false, dead: 0, deadMsg: '', bustT: 0,
+  mission: null, pending: null, hold: { t: null, time: 0 }, story: 0, fight: 0, evT: 90, paused: false, map: false, menu: false, started: false, dead: 0, deadMsg: '', bustT: 0,
   zone: '', zoneT: 0, flash: null, toastT: 0, toastA: '', toastB: '', notes: [], prompt: '', sprayCD: 0, popT: 0, flowT: 0, sirenT: 0,
   stats: { kills: 0, cops: 0, cars: 0, missions: 0 }, seed: 0, god: false, rain: 0, rainT: 200, gps: null,
   stars() { let s = 0; for (let i = 1; i <= 5; i++) if (this.heat >= HEAT[i]) s = i; return s; },
@@ -93,11 +93,14 @@ G.onHurt = (p, by, killed) => {
   if (p === player) { if (killed) die(false); return; }
   if (by === player) {
     if (killed) G.stats.kills++;
-    if (isCop(p)) { crime(killed ? 3 : 1.2, p.x, p.y); if (killed) G.stats.cops++; for (const o of peds) if (isCop(o) && !o.dead && dist(o, p) < 700) { o.state = 'attack'; o.target = player; } }
+    if (p.noCrime) { if (!killed) provoke(p, player); }
+    else if (isCop(p)) { crime(killed ? 3 : 1.2, p.x, p.y); if (killed) G.stats.cops++; for (const o of peds) if (isCop(o) && !o.dead && dist(o, p) < 700) { o.state = 'attack'; o.target = player; } }
     else crime(killed ? 1 : .3, p.x, p.y, !killed);
-    if (p.type === 'g1' || p.type === 'g2') for (const o of peds) if (o.type === p.type && !o.dead && dist(o, p) < 450) provoke(o, player);
-    if (!killed) provoke(p, player);
-    panic(p.x, p.y, 300, player);
+    if (!p.noCrime) {
+      if (p.type === 'g1' || p.type === 'g2') for (const o of peds) if (o.type === p.type && !o.dead && dist(o, p) < 450) provoke(o, player);
+      if (!killed) provoke(p, player);
+      panic(p.x, p.y, 300, player);
+    }
     if (killed && G.mission && G.mission.onKill) G.mission.onKill(p);
   } else if (by && by.kind === 'ped' && !killed) provoke(p, by);
 };
@@ -325,7 +328,7 @@ function startGame(sv) {
   player = makePed(home.x, home.y + 14, 'player');
   Object.assign(player, { col: '#ffffff', hat: null, ammo: [Infinity, 0, 30, 0, 0, 0, 0, 0], wp: 0, punch: 0 });
   if (sv) {
-    Object.assign(G, { money: sv.money, done: sv.done, pk: sv.pk || [], style: sv.style || G.style, time: sv.time || G.time, stats: sv.stats || G.stats });
+    Object.assign(G, { money: sv.money, done: sv.done, story: sv.story || 0, fight: sv.fight || 0, pk: sv.pk || [], style: sv.style || G.style, time: sv.time || G.time, stats: sv.stats || G.stats });
     player.ammo = sv.ammo.map(a => a < 0 ? Infinity : a); player.col = G.style.col; player.hat = G.style.hat;
     pickups = pickups.filter(k => k.type !== 'package' || !G.pk.includes(k.id));
   }
@@ -333,7 +336,7 @@ function startGame(sv) {
   view3.yaw = openYaw();
   for (let i = 0; i < 12; i++) populate();
   G.started = true; document.getElementById('title').hidden = true;
-  toast('STICK CITY', sv ? 'Bon retour' : 'Les contacts B, L et T ont du travail pour toi');
+  toast('STICK CITY', sv ? 'Bon retour' : 'Va voir Mama Lou (L) pour commencer l\'histoire');
   save();
 }
 const sv0 = loadSave();

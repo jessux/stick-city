@@ -175,7 +175,7 @@ function icon(x, y, bg, g, fg = '#fff') {
 }
 // ---------- images du butin (vue du dessus et 3D) ----------
 const EMO = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-const LOOT = { cash: ['#2f9e44', '💵'], health: ['#ffffff', '❤️'], armor: ['#3a7bff', '🛡️'], bribe: ['#1b2a4a', '⭐'], package: ['#c98a4b', '📦'], rampage: ['#b0102a', '💀'] }, lootCache = {};
+const LOOT = { cash: ['#2f9e44', '💵'], health: ['#ffffff', '❤️'], armor: ['#3a7bff', '🛡️'], bribe: ['#1b2a4a', '⭐'], package: ['#c98a4b', '📦'], rampage: ['#b0102a', '💀'], bag: ['#b07cff', '👜'] }, lootCache = {};
 const lootKey = k => k.type === 'weapon' ? 'w' + k.wi : k.type;
 function lootCanvas(k) {
   const key = lootKey(k); if (lootCache[key]) return lootCache[key];
@@ -259,6 +259,7 @@ function drawMinimap() {
   ctx.save(); circ(cx, cy, r); ctx.fillStyle = '#1f5f8f'; ctx.fill(); ctx.clip();
   ctx.drawImage(mini, cx - me.x / T * MM, cy - me.y / T * MM);
   const ms = G.mission ? G.mission.markers().filter(Boolean) : []; if (G.gps) ms.push(G.gps);
+  if (!G.mission && !G.gps && storyStep()) ms.push(nearestPOI(storyStep().who));
   if (ms[0]) { // itinéraire GPS : on descend le champ de distance depuis l'objectif jusqu'au joueur
     let x = Math.floor(ms[0].x / T), y = Math.floor(ms[0].y / T);
     const at = () => [cx + ((x + .5) * T - me.x) / T * MM, cy + ((y + .5) * T - me.y) / T * MM];
@@ -321,7 +322,7 @@ function drawHUD() {
     txt(m.title, W / 2, 34, `800 22px ${F}`, '#ffc93c', 'center');
     txt(m.obj, W / 2, 60, `500 17px ${F}`, '#fff', 'center');
     if (m.time != null) txt(mm2(Math.max(0, m.time)), W / 2, 88, `800 22px ${F}`, m.time < 10 ? '#ff4d5e' : '#fff', 'center');
-  }
+  } else if (storyStep()) txt(`★ Histoire : va voir ${CONTACTS[storyStep().who].name}`, W / 2, 32, `600 16px ${F}`, '#ffc93c', 'center');
   let y = H - 34;
   if (G.prompt) { ctx.font = `500 17px ${F}`; const tw = ctx.measureText(G.prompt).width + 28; ctx.fillStyle = 'rgba(10,12,20,.8)'; rr(W / 2 - tw / 2, y - 22, tw, 32, 8); ctx.fill(); txt(G.prompt, W / 2, y, `500 17px ${F}`, '#ffc93c', 'center'); y -= 40; }
   for (const n of [...G.notes].reverse()) { txt(n.s, W / 2, y, `500 16px ${F}`, `rgba(255,255,255,${Math.min(1, n.t)})`, 'center'); y -= 24; }
@@ -341,7 +342,7 @@ function drawHUD() {
     ctx.fillStyle = 'rgba(5,8,15,.8)'; ctx.fillRect(0, 0, W, H);
     txt('PAUSE', W / 2, H / 2 - 70, `800 56px ${F}`, '#ffc93c', 'center');
     const st = G.stats;
-    [`Missions réussies : ${G.done}`, `Victimes : ${st.kills}   Policiers : ${st.cops}   Voitures volées : ${st.cars}`, `Paquets cachés : ${G.pk.length}/30`, '[P] reprendre   [M] carte   [N] son'].forEach((l, i) => txt(l, W / 2, H / 2 - 20 + i * 30, `500 18px ${F}`, '#fff', 'center'));
+    [`Histoire : ${Math.min(G.story, STORY.length)}/${STORY.length}   Missions réussies : ${G.done}   Combats gagnés : ${G.fight}`, `Victimes : ${st.kills}   Policiers : ${st.cops}   Voitures volées : ${st.cars}`, `Paquets cachés : ${G.pk.length}/30`, '[P] reprendre   [M] carte   [N] son'].forEach((l, i) => txt(l, W / 2, H / 2 - 20 + i * 30, `500 18px ${F}`, '#fff', 'center'));
   }
 }
 

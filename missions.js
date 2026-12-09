@@ -5,7 +5,7 @@ const POI_DEF = [
   ['police', 'Commissariat', '#4f8cff', '★', .52, .42], ['gun', 'Armurerie', '#ff8a2a', '¤', .4, .62], ['gun', 'Armurerie', '#ff8a2a', '¤', .78, .3],
   ['spray', 'Carrosserie', '#2ee6a6', '~', .25, .78], ['spray', 'Carrosserie', '#2ee6a6', '~', .66, .24], ['clothes', 'Fringues', '#ff6ad5', 'V', .44, .38],
   ['dealer', 'Concession', '#9ad0ff', 'C', .6, .6], ['boss', 'Le Parrain', '#e8364f', 'B', .28, .5], ['lou', 'Mama Lou', '#b07cff', 'L', .64, .46],
-  ['turbo', 'Turbo', '#ffe14a', 'T', .55, .8],
+  ['turbo', 'Turbo', '#ffe14a', 'T', .55, .8], ['ring', 'Combats de rue', '#ff4d5e', 'K', .18, .62], ['pizza', 'Pizzeria', '#ff9b45', 'Z', .47, .72],
 ];
 function placePOIs() {
   for (const [type, name, col, ico, fx, fy] of POI_DEF) { const d = findDoor(fx * WORLD, fy * WORLD); POIS.push({ type, name, col, ico, x: d.x, y: d.y }); }
@@ -37,7 +37,7 @@ function updatePickups(dt) {
     else if (k.type === 'weapon') { player.ammo[k.wi] = WEAP[k.wi].melee ? 1 : player.ammo[k.wi] + k.val; if (player.wp === 0) player.wp = k.wi; sfx('pick'); note('+ ' + WEAP[k.wi].name); }
     else if (k.type === 'bribe') { const s = G.stars(); if (!s) ok = false; else { G.heat = HEAT[s - 1]; if (s === 1) calmCops(); sfx('pick'); note('Pot-de-vin : -1 étoile'); } }
     else if (k.type === 'package') { G.pk.push(k.id); G.money += 250; sfx('win'); toast('PAQUET CACHÉ', `${G.pk.length}/30  +$250`); if (G.pk.length === 30) { G.money += 25000; toast('TOUS LES PAQUETS !', '+$25 000'); } save(); }
-    else if (k.type === 'rampage') { if (G.mission) ok = false; else startMission(mRampage(k.wi)); }
+    else if (k.type === 'rampage') { if (!freeMission()) ok = false; else startMission(mRampage(k.wi)); }
     if (!ok) continue;
     if (k.respawn) k.hidden = k.respawn; else k.gone = true;
   }
@@ -50,14 +50,17 @@ function startMission(m) { G.mission = m; m.start && m.start(); toast(m.title, m
 function endMission(win, msg) {
   const m = G.mission; if (!m) return;
   G.mission = null; m.cleanup && m.cleanup();
+  if (!win && m.event) { if (msg) note(msg); return; }
   if (win) {
     G.money += m.reward; if (m.contact) { G.done++; G.stats.missions++; }
-    toast(m.job ? m.title : 'MISSION RÉUSSIE', '+' + fmt(m.reward)); sfx('win'); save();
+    if (m.story) storyDone(m.story);
+    toast(m.job ? m.title : m.event ? 'BONNE ACTION' : 'MISSION RÉUSSIE', '+' + fmt(m.reward)); sfx('win'); save();
     if (m.next) { const n = m.next(); if (n) setTimeout(() => !G.mission && startMission(n), 1200); }
   } else { toast(m.job ? 'SERVICE TERMINÉ' : 'MISSION ÉCHOUÉE', msg || ''); sfx('fail'); }
 }
 function updateMission(dt) {
-  const m = G.mission; if (!m) return;
+  const m = G.mission;
+  if (!m) { if ((G.evT -= dt) < 0) { G.evT = rand(70, 140); if (!G.stars() && !player.car && !G.dead) { const e = mThief(); if (e) startMission(e); } } return; }
   if (m.time != null) { m.time -= dt; if (m.time <= 0) return endMission(false, 'Temps écoulé'); }
   const r = m.update(dt);
   if (r === 'win') endMission(true); else if (r) endMission(false, r);
@@ -192,8 +195,150 @@ function mVigilante(chain = 0) {
     next: () => mVigilante(chain + 1), cleanup() { c.persist = false; },
   };
 }
+// ---------- missions de l'histoire ----------
+function mArmored() {
+  const c = spawnCarOnRoad('swat', 900, 1800); if (!c) return mStore();
+  const d = makePed(c.x, c.y, 'guard'); d.car = c;
+  Object.assign(c, { driver: d, crew: 2, ai: 'traffic', persist: true, col: '#5b6b4a', cruise: 150 });
+  let st = 0; const bags = [];
+  return {
+    title: 'Le fourgon', brief: `Le fourgon blindé passe par ${zone(c)}. Tire dessus ou percute-le jusqu'à ce qu'il s'arrête, ramasse les sacs et sème la police.`, obj: 'Arrête le fourgon blindé', reward: 1500, time: 300,
+    markers: () => st ? bags.filter(b => pickups.includes(b)) : [c],
+    update() {
+      if (!st) {
+        if (c.dead || c.burning) return "Le fourgon a brûlé avec l'argent";
+        if (c.hp > c.maxHp * .6 && c.driver) return;
+        st = 1; c.ai = null; c.vx *= .3; c.vy *= .3;
+        const g = ejectDriver(c, false); if (g) { g.state = 'attack'; g.target = player; }
+        for (let i = 0; i < c.crew; i++) { const e = makePed(c.x + rand(-16, 16), c.y + rand(-16, 16), 'guard'); e.state = 'attack'; e.target = player; peds.push(e); }
+        c.crew = 0;
+        for (let i = 0; i < 3; i++) { const b = { x: c.x + rand(-34, 34), y: c.y + rand(-34, 34), type: 'cash', val: ri(600, 900) }; pickups.push(b); bags.push(b); }
+        G.heat = Math.max(G.heat, HEAT[3]); alertCops(); this.obj = "Ramasse les 3 sacs d'argent"; note('Le fourgon est immobilisé !');
+        return;
+      }
+      if (bags.some(b => pickups.includes(b))) return;
+      this.obj = 'Sème la police';
+      if (!G.stars()) return 'win';
+    },
+    cleanup() { c.persist = false; },
+  };
+}
+function mAmbush() {
+  const home = nearestPOI('home'), men = []; let wave = 0, t = 0;
+  const send = (n, dmin, dmax) => { for (let i = 0; i < n; i++) { const s = randomSpot(player.x, player.y, dmin, dmax, [SIDE, GRASS]); if (!s) continue; const g = makePed(s.x, s.y, 'guard'); Object.assign(g, { persist: true, state: 'attack', target: player, wp: pick([2, 2, 3]) }); peds.push(g); men.push(g); } };
+  return {
+    title: 'Trahison', brief: `Ils arrivent ! Fonce à ta planque de ${zone(home)} et barricade-toi. Ne t'arrête pas.`, obj: 'Rejoins ta planque vivant', reward: 2500, time: null, markers: () => [home],
+    start() { send(4, 220, 420); note('Les hommes du Parrain arrivent !'); },
+    update(dt) { if ((t += dt) > 12 && wave < 4) { t = 0; wave++; send(2, 350, 600); } if (near(home, 60)) return 'win'; },
+    cleanup() { men.forEach(g => g.persist = false); },
+  };
+}
+function mFinale() {
+  const v = nearestPOI('boss'), don = makePed(v.x, v.y - 10, 'target'), gs = [];
+  Object.assign(don, { persist: true, col: '#e8364f', hat: 'top', hp: 260, maxHp: 260, wp: 4, speed: 40 }); peds.push(don);
+  for (let i = 0; i < 8; i++) { const s = randomSpot(v.x, v.y, 30, 220, [SIDE, GRASS]) || v; const g = makePed(s.x, s.y, 'guard'); Object.assign(g, { persist: true, wp: pick([3, 3, 5]) }); peds.push(g); gs.push(g); }
+  let alerted = false;
+  return {
+    title: 'La chute du Parrain', brief: `La villa du Parrain, à ${zone(v)}. Huit gardes et lui au milieu. Prends un gilet et des munitions avant d'y aller.`, obj: 'Élimine Le Parrain', reward: 10000, time: null, markers: () => [don],
+    update() {
+      if (don.dead) return 'win';
+      if (!alerted && dist(player, don) < 380) { alerted = true; [don, ...gs].forEach(g => { if (!g.dead) { g.state = 'attack'; g.target = player; } }); note('Le Parrain : « Tuez-le ! »'); }
+      if (!alerted) gs.forEach(g => { if (!g.dead && g.state === 'wander') { g.tx = v.x + rand(-120, 120); g.ty = v.y + rand(-120, 120); } });
+    },
+    cleanup() { [don, ...gs].forEach(p => p.persist = false); },
+  };
+}
+
+// ---------- missions annexes ----------
+function mFight(lvl, prize) {
+  const r = nearestPOI('ring'), hp = 90 + lvl * 35, foe = makePed(r.x + 30, r.y, 'fighter');
+  Object.assign(foe, { persist: true, noCrime: true, wp: 0, hp, maxHp: hp, col: pick(CIV_COLS), state: 'attack', target: player, speed: 70 }); peds.push(foe);
+  return {
+    title: 'Combat de rue', obj: `Mets-le K.O. à mains nues (niveau ${lvl + 1})`, reward: prize, time: 120, markers: () => [foe],
+    start() { player.wp = 0; },
+    update() {
+      player.wp = 0;
+      if (foe.dead || foe.hp < 20) { foe.stun = 4; foe.state = 'wander'; foe.target = null; G.fight = lvl + 1; note('K.O. !'); return 'win'; }
+      if (player.hp < 20) { foe.state = 'wander'; foe.target = null; return 'Tu es K.O.'; }
+    },
+    cleanup() { foe.persist = false; },
+  };
+}
+function fightMenu() {
+  const lvl = G.fight || 0, bet = 100 + lvl * 100, prize = bet * 3;
+  openMenu('Combats de rue', `Mains nues, pas d'armes. Adversaire de niveau ${lvl + 1}. Mise ${fmt(bet)}, tu gagnes ${fmt(prize)}.`, [
+    { label: 'Combattre', right: fmt(bet), disabled: G.money < bet || busy(), fn: () => { freeMission(); G.money -= bet; startMission(mFight(lvl, prize)); } },
+  ]);
+}
+function mPizza() {
+  const pz = nearestPOI('pizza'), clients = []; let prev = pz, k = 0, t = 0;
+  for (let i = 0; i < 3; i++) { const d = doorAround(prev.x, prev.y, 400, 1000); clients.push(waiter(d)); prev = d; }
+  return {
+    job: true, title: 'Livreur de pizzas', obj: 'Livre la pizza 1/3', reward: 0, time: 40 + dist(pz, clients[0]) / 140, markers: () => [clients[k]],
+    update(dt) {
+      t += dt; const c = clients[k];
+      if (c.dead) return 'Client mort, tournée annulée';
+      if (!near(c, 45)) return;
+      const tip = Math.max(0, Math.round(45 - t)), pay = 50 + tip; this.reward += pay; note(`Pizza livrée : +${fmt(pay)}${tip ? ' (pourboire)' : ''}`); sfx('cash');
+      c.persist = false; c.state = 'wander'; wanderTarget(c); k++; t = 0;
+      if (k >= 3) return 'win';
+      this.obj = `Livre la pizza ${k + 1}/3`; this.time += 20 + dist(c, clients[k]) / 140;
+    },
+    cleanup() { clients.forEach(c => { if (c.persist) { c.persist = false; c.state = 'wander'; wanderTarget(c); } }); },
+  };
+}
+function pizzaMenu() {
+  openMenu('Pizzeria', 'Trois pizzas à livrer pendant qu\'elles sont chaudes. Plus tu vas vite, plus le pourboire est gros.', [
+    { label: 'Prendre la tournée', right: 'Annexe', disabled: busy(), fn: () => { freeMission(); startMission(mPizza()); } },
+  ]);
+}
+// événement de rue spontané : un voleur à l'arraché
+function mThief() {
+  const s = randomSpot(player.x, player.y, 220, 420); if (!s) return null;
+  const victim = waiter(s, { col: '#ff9bd0' }), thief = makePed(s.x + 14, s.y, 'civ');
+  Object.assign(thief, { persist: true, noCrime: true, col: '#333333', hat: 'band', state: 'flee', fleeT: 999 }); peds.push(thief);
+  let bag = null;
+  return {
+    event: true, title: 'Au voleur !', obj: 'Rattrape le voleur au bandana (sprinte !)', reward: 200, time: 60,
+    markers: () => [bag ? (pickups.includes(bag) ? bag : victim) : thief],
+    update() {
+      if (victim.dead) return 'La victime est morte';
+      if (!bag) {
+        thief.state = 'flee'; thief.fleeT = 999; thief.fx = player.x; thief.fy = player.y;
+        if (thief.dead || thief.hp < thief.maxHp * .9) { bag = { x: thief.x, y: thief.y, type: 'bag' }; pickups.push(bag); this.obj = 'Ramasse le sac'; note('Il lâche le sac !'); thief.persist = false; thief.fleeT = 8; }
+        return;
+      }
+      if (pickups.includes(bag)) return;
+      this.obj = 'Rends le sac à la victime';
+      if (near(victim, 45)) return 'win';
+    },
+    cleanup() { victim.persist = thief.persist = false; victim.state = 'wander'; wanderTarget(victim); if (thief.state === 'flee') thief.fleeT = 5; },
+  };
+}
+// un événement de rue en cours s'efface devant une vraie mission
+const busy = () => !!(G.mission && !G.mission.event);
+function freeMission() { if (G.mission && G.mission.event) endMission(false, ''); return !G.mission; }
+
+// ---------- trame de l'histoire ----------
+const STORY = [
+  { who: 'lou', title: 'Premiers pas', make: mDelivery, say: "Mama Lou : Alors c'est toi, le petit nouveau ? Ici, personne ne fait de cadeau. Mon neveu a un colis pour un client : fais ça proprement et on reparlera.", end: 'Mama Lou : Pas mal. Repasse me voir, j\'ai plus gros.' },
+  { who: 'lou', title: 'La recette', make: mStore, say: "Mama Lou : La supérette du quartier paie le Parrain pour sa « protection ». Moi je dis que cet argent serait mieux chez nous.", end: 'Mama Lou : Le Parrain a entendu parler de toi. Il veut te voir.' },
+  { who: 'boss', title: 'Test de confiance', make: mTheft, say: 'Le Parrain : Lou dit que tu es doué. Prouve-le. Un bolide doré, une carrosserie, pas de flics. Simple.', end: "Le Parrain : Propre. J'aime ça." },
+  { who: 'boss', title: 'Une vieille dette', make: mHit, say: 'Le Parrain : Un homme en haut-de-forme a cru pouvoir me voler. Personne ne vole le Parrain.', end: 'Le Parrain : Pour le grand coup, il me faut un chauffeur. Va voir Turbo.' },
+  { who: 'turbo', title: 'Le pilote', make: mRace, say: "Turbo : Le Parrain veut que je roule avec toi ? D'abord montre-moi que tu sais tenir un volant.", end: "Turbo : OK, t'as du pied. Le Parrain t'attend." },
+  { who: 'boss', title: 'Le fourgon', make: mArmored, say: 'Le Parrain : Un fourgon blindé traverse la ville avec la paie du port. Arrête-le, prends les sacs, sème les flics.', end: 'Le Parrain : Bien joué… Lou veut te parler. Elle avait l\'air inquiète.' },
+  { who: 'lou', title: 'Trahison', make: mAmbush, say: "Mama Lou : Le Parrain garde tout l'argent du fourgon et il a mis un contrat sur ta tête ! Ses hommes arrivent ici !", end: 'Mama Lou : Tu es vivant… Il est temps d\'en finir avec lui.' },
+  { who: 'lou', title: 'La chute du Parrain', make: mFinale, say: 'Mama Lou : Le Parrain se terre dans sa villa avec ses gardes. Entre, règle ça, et la ville est à nous.', end: '' },
+];
+const storyStep = () => STORY[G.story];
+function storyDone(st) {
+  G.story++; const nx = storyStep();
+  setTimeout(() => { if (st.end) note(st.end); if (nx) note('★ Histoire : va voir ' + CONTACTS[nx.who].name); else toast('FIN', "Stick City est à toi. Merci d'avoir joué !"); }, 3200);
+}
+
 function vehicleJob(c) {
-  if (G.mission) { if (G.mission.job) endMission(false, ''); else note('Mission en cours'); return; }
+  if (G.mission && G.mission.job) return endMission(false, '');
+  if (!freeMission()) return note('Mission en cours');
   const m = c.model === 'taxi' ? mFare('taxi') : c.model === 'ambulance' ? mFare('amb') : c.model === 'police' ? mVigilante() : null;
   if (m) startMission(m); else note('[T] marche en taxi, ambulance ou voiture de police');
 }
@@ -246,21 +391,35 @@ function interact() {
     { label: "Dormir jusqu'à 8 h (soins + sauvegarde)", fn: () => { G.time = 8 * 60; player.hp = 100; save(); note('Bien dormi'); } },
   ]);
   else if (p.type === 'police') openMenu('Commissariat', G.stars() ? 'Tu veux te rendre ? Amende : ' + fmt(G.stars() * 400) : 'Rien à signaler.', G.stars() ? [{ label: 'Payer l\'amende et effacer les étoiles', right: fmt(G.stars() * 400), disabled: G.money < G.stars() * 400, fn: () => { G.money -= G.stars() * 400; calmCops(); } }] : []);
+  else if (p.type === 'ring') fightMenu();
+  else if (p.type === 'pizza') pizzaMenu();
   else if (CONTACTS[p.type]) brief(p.type);
 }
-const CONTACTS = { boss: { name: 'Le Parrain', pool: [mHit, mTheft] }, lou: { name: 'Mama Lou', pool: [mDelivery, mStore] }, turbo: { name: 'Turbo', pool: [mRace] } };
+const CONTACTS = {
+  boss: { name: 'Le Parrain', pool: [mHit, mTheft], idle: 'Le Parrain : Les affaires ne dorment jamais.' },
+  lou: { name: 'Mama Lou', pool: [mDelivery, mStore], idle: "Mama Lou : Tu cherches du travail ? J'en ai toujours." },
+  turbo: { name: 'Turbo', pool: [mRace], idle: 'Turbo : Envie de te dégourdir les roues ?' },
+};
 function brief(key) {
-  if (G.mission) return openMenu(CONTACTS[key].name, "Finis d'abord ce que tu as commencé.", []);
-  const m = pick(CONTACTS[key].pool)(); m.contact = true; m.reward = Math.round(m.reward * (1 + G.done * .08));
-  openMenu(CONTACTS[key].name + ' — ' + m.title, m.brief + ` (missions réussies : ${G.done})`, [
-    { label: 'Accepter', right: fmt(m.reward), fn: () => { startMission(m); } },
-  ]);
+  const c = CONTACTS[key], st = storyStep();
+  if (!freeMission()) return openMenu(c.name, "Finis d'abord ce que tu as commencé.", []);
+  if (key === 'boss' && G.story >= 6 && st) return openMenu('Villa du Parrain', 'Les gardes du Parrain te barrent la route. Mama Lou a un plan.', []);
+  const mine = st && st.who === key, items = [];
+  if (mine) items.push({ label: '★ ' + st.title, right: 'Histoire', fn: () => { offer(c.name, st.make(), st); return true; } });
+  items.push({ label: 'Un petit boulot', right: 'Annexe', fn: () => { offer(c.name, pick(c.pool)()); return true; } });
+  openMenu(c.name, mine ? st.say : key === 'boss' && !st ? 'La villa est à toi maintenant. Les affaires continuent.' : c.idle, items);
+}
+function offer(name, m, st) {
+  m.contact = true;
+  if (st) { m.story = st; m.title = st.title; m.reward = Math.round(m.reward * 1.5); }
+  else m.reward = Math.round(m.reward * (1 + G.done * .08));
+  openMenu(name + ' — ' + m.title, m.brief, [{ label: 'Accepter', right: fmt(m.reward), fn: () => { startMission(m); } }]);
   G.pending = m;
 }
 
 // ---------- sauvegarde (localStorage, peut être absent) ----------
 const SAVE_KEY = 'stickcity-v1';
 function save() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: G.seed, money: G.money, ammo: player.ammo.map(a => a === Infinity ? -1 : a), done: G.done, pk: G.pk, style: G.style, time: G.time, stats: G.stats })); } catch (e) { }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: G.seed, money: G.money, ammo: player.ammo.map(a => a === Infinity ? -1 : a), done: G.done, story: G.story, fight: G.fight, pk: G.pk, style: G.style, time: G.time, stats: G.stats })); } catch (e) { }
 }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
