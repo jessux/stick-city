@@ -213,7 +213,8 @@ function updatePlayer(dt) {
 // ---------- population ----------
 const MODEL_W = [['compact', 25], ['sedan', 25], ['sport', 7], ['truck', 8], ['van', 12], ['taxi', 12], ['police', 6], ['ambulance', 3]];
 function pickModel() { let r = rand(0, 98); for (const [m, w] of MODEL_W) if ((r -= w) < 0) return m; return 'sedan'; }
-function spawnCarOnRoad(model, dmin, dmax) {
+const seen = (x, y) => dist({ x, y }, player) < 700 && lineClear(player.x, player.y, x, y); // apparition sous les yeux du joueur
+function spawnCarOnRoad(model, dmin, dmax, hidden = false) {
   for (let k = 0; k < 30; k++) {
     const a = rand(0, 7), d = rand(dmin, dmax), px = player.x + Math.cos(a) * d, py = player.y + Math.sin(a) * d;
     const tx = Math.floor(px / T), ty = Math.floor(py / T);
@@ -222,7 +223,7 @@ function spawnCarOnRoad(model, dmin, dmax) {
     if ((vi >= 0) === (hi >= 0)) continue;
     const dir = vi >= 0 ? pick([1, 3]) : pick([0, 2]);
     const x = vi >= 0 ? laneOf(dir, vi) : px, y = vi >= 0 ? py : laneOf(dir, hi);
-    if (cars.some(c => Math.abs(c.x - x) < 70 && Math.abs(c.y - y) < 70)) continue;
+    if (cars.some(c => Math.abs(c.x - x) < 70 && Math.abs(c.y - y) < 70) || (hidden && seen(x, y))) continue;
     const c = makeCar(x, y, dir * Math.PI / 2, model); c.dir = dir; c.ri = vi >= 0 ? vi : hi;
     cars.push(c); return c;
   }
@@ -230,18 +231,18 @@ function spawnCarOnRoad(model, dmin, dmax) {
 }
 function populate() {
   const night = darkness() > .3;
-  peds = peds.filter(p => p.persist || (dist(p, player) < 1500 && !(p.dead && p.deadT > 25)));
-  cars = cars.filter(c => c === player.car || c.persist || c.owned || (dist(c, player) < 1800 && !(c.dead && c.deadT > 40)));
+  peds = peds.filter(p => p.persist || (dist(p, player) < 1300 && !(p.dead && p.deadT > 25)));
+  cars = cars.filter(c => c === player.car || c.persist || c.owned || (dist(c, player) < 1400 && !(c.dead && c.deadT > 40)));
   let alive = peds.filter(p => !p.dead).length;
   for (let k = 0; k < 3 && alive < (night ? 28 : 48) * (TOUCH ? .55 : 1); k++) {
-    const s = randomSpot(player.x, player.y, 650, 1100, [SIDE, GRASS, SAND]); if (!s) break;
+    const s = randomSpot(player.x, player.y, 150, 1200, [SIDE, GRASS, SAND]); if (!s || seen(s.x, s.y)) continue; // partout autour, mais hors de vue
     const dn = districtAt(s.x, s.y), r = Math.random();
     const type = dn === 'Vieux Marché' && r < .45 ? 'g1' : dn === 'Quartier Néon' && r < .45 ? 'g2' : r < .06 ? 'cop' : 'civ';
     const p = makePed(s.x + rand(-12, 12), s.y + rand(-12, 12), type); wanderTarget(p); peds.push(p); alive++;
   }
   let n = cars.filter(c => !c.dead && c.ai === 'traffic').length;
   for (let k = 0; k < 2 && n < (night ? 16 : 24) * (TOUCH ? .6 : 1); k++) {
-    const c = spawnCarOnRoad(pickModel(), 700, 1150);
+    const c = spawnCarOnRoad(pickModel(), 250, 1150, true);
     if (c) { c.driver = makePed(c.x, c.y, c.model === 'police' ? 'cop' : 'civ'); c.driver.car = c; c.ai = 'traffic'; n++; }
   }
 }
