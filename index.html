@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Stick City</title>
 <meta name="claude:search" content="Jeu de monde ouvert en 3D à la troisième personne avec des personnages bâtons dans une ville générée. On marche ou conduit caméra derrière le personnage, on vole des voitures, on échappe à la police avec des étoiles de recherche, on fait des missions, courses, taxi et contrats. Bac à sable d'action criminelle low-poly avec cycle jour-nuit, minicarte et vue du dessus en option.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 /* VOICE: arcade, nerveux, nocturne
    IDEA: une ville vue du ciel, néons et sirènes
@@ -14,7 +14,21 @@
 @import url('https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap');
 html,body{margin:0;height:100%;overflow:hidden;background:#0d0f14;color:#fff;font:15px/1.4 Rubik,system-ui,sans-serif}
 #c{position:fixed;inset:0;z-index:1;display:block;cursor:crosshair}
-.panel,#title{z-index:2}
+.panel,#title{z-index:3}
+#title{overflow:auto}
+@media (pointer:coarse){#title .keys{display:none}}
+@media (pointer:fine){#title .tip{display:none}}
+#touch{position:fixed;inset:0;z-index:2;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#touch .zl,#touch .zr{position:absolute;top:0;bottom:0}
+#touch .zl{left:0;width:45%}#touch .zr{right:0;width:55%}
+#touch .joy{display:none;position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.2);pointer-events:none}
+#touch .knob{position:absolute;left:50%;top:50%;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.55);transform:translate(-50%,-50%)}
+#touch .b{position:absolute;width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(13,15,22,.55);color:#fff;font:800 15px Rubik,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;padding:0;line-height:1.1}
+#touch .b small{font:500 10px Rubik,sans-serif}
+#touch .big{width:84px;height:84px;background:rgba(232,54,79,.6)}
+#touch .b.on{background:rgba(255,201,60,.75);color:#111}
+#touch .s{width:auto;height:36px;border-radius:18px;padding:0 12px;font-size:12px}
+#touch[data-s=foot] .car,#touch[data-s=foot] .job,#touch[data-s=car] .foot,#touch[data-s=car] .job,#touch[data-s=carjob] .foot{display:none}
 [hidden]{display:none!important}
 .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(13,15,22,.95);border:2px solid #ffc93c;border-radius:12px;padding:18px 22px;width:min(420px,92vw);max-height:86vh;overflow:auto}
 .panel h2{margin:0 0 6px;color:#ffc93c;font-weight:800;font-size:24px}
@@ -35,6 +49,21 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d0f14;color:#fff;fon
 <body>
 <canvas id="c"></canvas>
 <div id="menu" class="panel" hidden></div>
+<div id="touch" hidden>
+  <div class="zl"></div><div class="zr"></div>
+  <div class="joy"><div class="knob"></div></div>
+  <button class="b big" data-k="fire" style="right:20px;bottom:30px">TIR</button>
+  <button class="b foot" data-k="aim" style="right:118px;bottom:20px">VISER</button>
+  <button class="b" data-k="wpn" style="right:30px;bottom:128px">ARME</button>
+  <button class="b" data-k="KeyF" style="right:108px;bottom:104px">F<small>véhicule</small></button>
+  <button class="b foot" data-k="KeyE" style="right:186px;bottom:62px">E<small>action</small></button>
+  <button class="b car" data-k="Space" style="right:118px;bottom:20px">FREIN</button>
+  <button class="b car" data-k="KeyH" style="right:186px;bottom:62px">KLAX.</button>
+  <button class="b job" data-k="KeyT" style="right:108px;bottom:184px">T<small>service</small></button>
+  <button class="b s" data-k="KeyM" style="left:14px;top:150px">CARTE</button>
+  <button class="b s" data-k="KeyP" style="left:86px;top:150px">PAUSE</button>
+  <button class="b s" data-k="full" style="left:158px;top:150px">PLEIN ÉCRAN</button>
+</div>
 <div id="title"><div class="box">
   <h1>STICK CITY</h1>
   <p>Monde ouvert, police, missions, voitures. Fais ce que tu veux.</p>
@@ -53,6 +82,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d0f14;color:#fff;fon
     <b>M</b><span>Carte</span>
     <b>P / Échap</b><span>Pause</span>
   </div>
+  <p class="tip">Sur téléphone : joystick à gauche, glisse à droite pour tourner la caméra, boutons à droite. Tiens-le en paysage.</p>
   <button id="bNew">Nouvelle partie</button><button id="bLoad" class="alt" hidden>Continuer</button>
 </div></div>
 <script src="core.js"></script>
@@ -62,5 +92,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d0f14;color:#fff;fon
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="world3d.js"></script>
 <script src="game.js"></script>
+<script src="touch.js"></script>
 </body>
 </html>

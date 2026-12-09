@@ -19,11 +19,13 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); mouse.down = false; });
+const TOUCH = matchMedia('(pointer: coarse)').matches; // écran tactile principal : commandes tactiles + version allégée
+const joy = { x: 0, y: 0 }; // joystick tactile
 const K = {
-  up: () => keys.has('KeyW') || keys.has('KeyZ') || keys.has('ArrowUp'),
-  down: () => keys.has('KeyS') || keys.has('ArrowDown'),
-  left: () => keys.has('KeyA') || keys.has('KeyQ') || keys.has('ArrowLeft'),
-  right: () => keys.has('KeyD') || keys.has('ArrowRight'),
+  up: () => keys.has('KeyW') || keys.has('KeyZ') || keys.has('ArrowUp') || joy.y < -.35,
+  down: () => keys.has('KeyS') || keys.has('ArrowDown') || joy.y > .35,
+  left: () => keys.has('KeyA') || keys.has('KeyQ') || keys.has('ArrowLeft') || joy.x < -.35,
+  right: () => keys.has('KeyD') || keys.has('ArrowRight') || joy.x > .35,
 };
 
 // ---------- son (WebAudio synthétique) ----------

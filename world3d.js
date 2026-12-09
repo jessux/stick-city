@@ -22,18 +22,18 @@ function radialTex(inner = 'rgba(255,240,200,1)') {
 // ---------- construction de la ville ----------
 function init3D() {
   if (!R3.on || R3.ready) return;
-  try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); }
+  try { renderer = new THREE.WebGLRenderer({ antialias: !TOUCH, powerPreference: 'high-performance' }); }
   catch (e) { R3.on = false; return; }
   prepRoadFlags();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.setSize(W, H);
+  renderer.setPixelRatio(TOUCH ? 1 : Math.min(devicePixelRatio, 1.5)); renderer.setSize(W, H);
   Object.assign(renderer.domElement.style, { position: 'fixed', inset: '0', zIndex: '0' });
   document.body.prepend(renderer.domElement);
   scene = new THREE.Scene(); scene.fog = new THREE.Fog(0x8ec5ff, 300, 1500); scene.background = new THREE.Color(0x8ec5ff);
-  cam3 = new THREE.PerspectiveCamera(65, W / H, 2, 1800);
+  cam3 = new THREE.PerspectiveCamera(65, W / H, 2, TOUCH ? 1300 : 1800);
   hemi = new THREE.HemisphereLight(0xdfeeff, 0x4b5a3d, 1); scene.add(hemi);
   sun = new THREE.DirectionalLight(0xfff1d6, .7); sun.position.set(.5, 1, .3); scene.add(sun);
   // sol : une grande texture peinte d'après la carte
-  const S = 32, gc = document.createElement('canvas'); gc.width = gc.height = N * S; const g = gc.getContext('2d');
+  const S = TOUCH ? 16 : 32, gc = document.createElement('canvas'); gc.width = gc.height = N * S; const g = gc.getContext('2d');
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const t = map[y * N + x], X = x * S, Y = y * S;
     g.fillStyle = t === GRASS && (x + y) % 2 ? '#4a7b42' : GCOL[t]; g.fillRect(X, Y, S, S);
@@ -155,6 +155,7 @@ function makeStick(p) {
   g.rotation.order = 'YXZ'; g.add(body, blob(5.5, 5.5));
   const torso = new THREE.Mesh(GEO.limb, mat); torso.scale.set(.95, 9.5, .95); torso.position.y = 13.75;
   const head = new THREE.Mesh(GEO.head, mat); head.position.y = 21.3; body.add(torso, head);
+  for (const [y, w] of [[17.8, 5.2], [9, 3.8]]) { const bar = new THREE.Mesh(GEO.limb, mat); bar.rotation.x = Math.PI / 2; bar.scale.set(.8, w, .8); bar.position.y = y; body.add(bar); } // épaules, hanches
   for (const [k, y, z, len, r] of [['legL', 9, -1.9, 9, .85], ['legR', 9, 1.9, 9, .85], ['armL', 17.8, -2.6, 8, .75], ['armR', 17.8, 2.6, 8, .75]]) { u[k] = limb(len, r, mat); u[k].position.set(0, y, z); body.add(u[k]); }
   u.gun = new THREE.Mesh(GEO.box, lam('#1a1a1a')); u.armR.add(u.gun);
   const hat = p.hat, H = (geo, c, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, lam(c)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); body.add(m); };
@@ -267,7 +268,7 @@ function render3D() {
   _C.copy(DAY).lerp(DUSK, clamp(dusk, 0, 1) * .6).lerp(NIGHT, dk / .62);
   if (G.rain) _C.lerp(new THREE.Color(0x55606e), .5);
   scene.background.copy(_C); scene.fog.color.copy(_C);
-  scene.fog.near = G.rain ? 150 : 300; scene.fog.far = G.rain ? 900 : dk > .3 ? 1100 : 1500;
+  scene.fog.near = G.rain ? 150 : 300; scene.fog.far = (G.rain ? 900 : dk > .3 ? 1100 : 1500) * (TOUCH ? .75 : 1);
   hemi.intensity = .72 - dk * .8 + .08; sun.intensity = Math.max(0, .5 - dk * .9);
   wallMat.emissiveIntensity = dk * 1.6; lampGlowMat.opacity = Math.min(1, dk * 1.4); headGlowMat.opacity = Math.min(.9, dk * 1.4);
   // piétons

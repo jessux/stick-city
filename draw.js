@@ -229,7 +229,7 @@ function drawLight(sx, sy) {
 // ---------- HUD ----------
 const mm2 = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function drawMinimap() {
-  const r = clamp(Math.min(W, H) * .13, 60, 100), cx = 18 + r, cy = H - 18 - r, me = player.car || player;
+  const r = clamp(Math.min(W, H) * .13, 60, 100), cx = 18 + r, cy = TOUCH ? 18 + r : H - 18 - r, me = player.car || player;
   const bp = (x, y, clampEdge) => { let bx = (x - me.x) / T * MM, by = (y - me.y) / T * MM; const d = Math.hypot(bx, by); if (d > r - 6) { if (!clampEdge) return null; bx *= (r - 6) / d; by *= (r - 6) / d; } return [cx + bx, cy + by]; };
   ctx.save(); circ(cx, cy, r); ctx.fillStyle = '#1f5f8f'; ctx.fill(); ctx.clip();
   ctx.drawImage(mini, cx - me.x / T * MM, cy - me.y / T * MM);
@@ -276,8 +276,9 @@ function drawHUD() {
   txt(`${w.name}${w.melee ? '' : '   ' + (am === Infinity ? '∞' : am)}`, R, 160, `500 17px ${F}`, '#fff', 'right');
   if (player.car) {
     const c = player.car;
-    txt(`${Math.round(carSpeed(c) * .36)} km/h`, R, H - 44, `800 26px ${F}`, '#fff', 'right');
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(R - 140, H - 32, 140, 8); ctx.fillStyle = c.hp < c.maxHp * .3 ? '#ff4d5e' : '#ffc93c'; ctx.fillRect(R - 140, H - 32, 140 * clamp(c.hp / c.maxHp, 0, 1), 8);
+    const sy = TOUCH ? 196 : H - 44;
+    txt(`${Math.round(carSpeed(c) * .36)} km/h`, R, sy, `800 26px ${F}`, '#fff', 'right');
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(R - 140, sy + 12, 140, 8); ctx.fillStyle = c.hp < c.maxHp * .3 ? '#ff4d5e' : '#ffc93c'; ctx.fillRect(R - 140, sy + 12, 140 * clamp(c.hp / c.maxHp, 0, 1), 8);
   }
   if (G.mission) {
     const m = G.mission;
@@ -295,7 +296,7 @@ function drawHUD() {
     if (G.toastB) txt(G.toastB, W / 2, H * .3 + 36, `500 20px ${F}`, '#fff', 'center');
     ctx.globalAlpha = 1;
   }
-  if (G.zoneT > 0) { ctx.globalAlpha = Math.min(1, G.zoneT); txt(G.zone, R, H - (player.car ? 84 : 26), `italic 800 26px ${F}`, '#fff', 'right'); ctx.globalAlpha = 1; }
+  if (G.zoneT > 0) { ctx.globalAlpha = Math.min(1, G.zoneT); txt(G.zone, R, TOUCH ? 250 : H - (player.car ? 84 : 26), `italic 800 26px ${F}`, '#fff', 'right'); ctx.globalAlpha = 1; }
   drawMinimap();
   if (G.dead > 0) { ctx.fillStyle = `rgba(${G.busted ? '20,30,80' : '80,0,10'},.45)`; ctx.fillRect(0, 0, W, H); txt(G.deadMsg, W / 2, H / 2, `800 ${clamp(W / 9, 50, 110)}px ${F}`, G.busted ? '#4fa3ff' : '#ff4d5e', 'center'); }
   if (G.map) drawBigMap();

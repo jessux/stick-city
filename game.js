@@ -154,7 +154,7 @@ function updatePlayer(dt) {
     let mx = (K.right() ? 1 : 0) - (K.left() ? 1 : 0), my = (K.down() ? 1 : 0) - (K.up() ? 1 : 0);
     if (R3.on) { const f = -my, r = mx, c = Math.cos(view3.yaw), s = Math.sin(view3.yaw); mx = c * f - s * r; my = s * f + c * r; } // relatif à la caméra
     const m = Math.hypot(mx, my);
-    const sp = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 175 : 100;
+    const sp = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(joy.x, joy.y) > .9 ? 175 : 100;
     if (p.stun > 0) { p.stun -= dt; p.vx *= Math.exp(-6 * dt); p.vy *= Math.exp(-6 * dt); }
     else if (m) { p.vx = mx / m * sp; p.vy = my / m * sp; } else { p.vx = 0; p.vy = 0; }
     p.x += p.vx * dt; p.y += p.vy * dt; collideCircle(p, p.r);
@@ -195,14 +195,14 @@ function populate() {
   peds = peds.filter(p => p.persist || (dist(p, player) < 1500 && !(p.dead && p.deadT > 25)));
   cars = cars.filter(c => c === player.car || c.persist || c.owned || (dist(c, player) < 1800 && !(c.dead && c.deadT > 40)));
   let alive = peds.filter(p => !p.dead).length;
-  for (let k = 0; k < 3 && alive < (night ? 28 : 48); k++) {
+  for (let k = 0; k < 3 && alive < (night ? 28 : 48) * (TOUCH ? .55 : 1); k++) {
     const s = randomSpot(player.x, player.y, 650, 1100, [SIDE, GRASS, SAND]); if (!s) break;
     const dn = districtAt(s.x, s.y), r = Math.random();
     const type = dn === 'Vieux Marché' && r < .45 ? 'g1' : dn === 'Quartier Néon' && r < .45 ? 'g2' : r < .06 ? 'cop' : 'civ';
     const p = makePed(s.x + rand(-12, 12), s.y + rand(-12, 12), type); wanderTarget(p); peds.push(p); alive++;
   }
   let n = cars.filter(c => !c.dead && c.ai === 'traffic').length;
-  for (let k = 0; k < 2 && n < (night ? 16 : 24); k++) {
+  for (let k = 0; k < 2 && n < (night ? 16 : 24) * (TOUCH ? .6 : 1); k++) {
     const c = spawnCarOnRoad(pickModel(), 700, 1150);
     if (c) { c.driver = makePed(c.x, c.y, c.model === 'police' ? 'cop' : 'civ'); c.driver.car = c; c.ai = 'traffic'; n++; }
   }
