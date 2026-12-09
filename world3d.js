@@ -88,10 +88,9 @@ function init3D() {
   for (const m of [partMesh, decalMesh]) { for (let i = 0; i < m.count; i++) m.setColorAt(i, _C.set(0)); m.frustumCulled = false; m.count = 0; scene.add(m); }
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 6), 3));
   bulletLines = new THREE.LineSegments(bg, new THREE.LineBasicMaterial({ color: 0xffe9a0 })); bulletLines.frustumCulled = false; scene.add(bulletLines);
-  // post-traitement : anticrénelage, occlusion ambiante, halo des lumières, puis tonalité
+  // post-traitement : anticrénelage, halo des lumières, puis tonalité (ponytail: occlusion ambiante GTAO retirée, ~18 ms par image)
   composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }));
   composer.addPass(new THREE.RenderPass(scene, cam3));
-  const ao = new THREE.GTAOPass(scene, cam3, W, H); ao.updateGtaoMaterial({ radius: 7, distanceExponent: 1.5, thickness: 4, scale: 1.2 }); ao.blendIntensity = .9; composer.addPass(ao);
   R3.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(W, H), .25, .5, 1.1); composer.addPass(R3.bloom);
   composer.addPass(new THREE.OutputPass());
   loadHumans();
@@ -238,31 +237,63 @@ function poseStick(g, p) {
 }
 // ---------- vrais personnages animés (modèles glTF de démonstration, en attendant ceux de Tripo) ----------
 const HUM = { ok: false, models: {} }, UPV = R3.on ? new THREE.Vector3(0, 1, 0) : null, _q1 = R3.on ? new THREE.Quaternion() : null, _q2 = R3.on ? new THREE.Quaternion() : null, _d = R3.on ? new THREE.Vector3() : null;
-function loadHumans() {
-  const L = new THREE.GLTFLoader(), base = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/';
-  const prep = (k, file, yaw) => L.load(base + file, g => {
-    const clips = {}; for (const c of g.animations) clips[c.name.toLowerCase()] = c;
-    g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
-    HUM.models[k] = { scene: g.scene, clips, yaw }; HUM.ok = !!HUM.models.civ;
-  }, undefined, e => console.warn('modèle', file, e));
-  prep('civ', 'Xbot.glb', Math.PI / 2); prep('sol', 'Soldier.glb', -Math.PI / 2); // yaw : tourne le modèle vers +x (le « devant » du jeu)
+function loadHumans() { // ponytail: modèles de démo de Three.js (homme Ready Player Me, femme Mixamo) animés avec les clips du mannequin Xbot ; à remplacer par les persos Tripo
+  const L = new THREE.GLTFLoader(), base = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/', get = f => new Promise((ok, ko) => L.load(base + f + '.glb', ok, undefined, ko));
+  Promise.all(['Xbot', 'readyplayer.me', 'Michelle'].map(get)).then(([bot, man, wom]) => {
+    const prep = (g, h) => { // h : taille voulue en unités du jeu
+      g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      g.scene.updateMatrixWorld(true);
+      return { scene: g.scene, clips: retargetClips(bot, g.scene), yaw: Math.PI / 2, scale: h / new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3()).y };
+    };
+    HUM.models = { man: prep(man, 25), wom: prep(wom, 23.5) }; HUM.ok = true;
+  }).catch(e => console.warn('personnages 3D indisponibles', e));
 }
-const humanKind = p => (p === player || isCop(p) || p.type === 'guard') && HUM.models.sol ? 'sol' : 'civ';
+// Recopie les animations du mannequin sur un autre squelette Mixamo (mêmes noms d'os, axes différents) :
+// rotation locale cible = inv(repos monde parent cible)·repos monde parent source · q · inv(repos monde os source)·repos monde os cible
+function retargetClips(bot, tgt) {
+  const nm = n => n.replace(/^mixamorig:?/, ''), S = {}, Tg = {}, wq = o => o.getWorldQuaternion(new THREE.Quaternion()), fix = {};
+  bot.scene.updateMatrixWorld(true); tgt.updateMatrixWorld(true);
+  bot.scene.traverse(o => { if (o.isBone) S[nm(o.name)] = o; }); tgt.traverse(o => { if (o.isBone) Tg[nm(o.name)] = o; });
+  for (const k in Tg) if (S[k]) fix[k] = { A: wq(Tg[k].parent).invert().multiply(wq(S[k].parent)), B: wq(S[k]).invert().multiply(wq(Tg[k])), name: Tg[k].name };
+  const lin = o => o.matrixWorld.clone().setPosition(0, 0, 0), Ms = lin(S.Hips.parent), Mt = lin(Tg.Hips.parent).invert();
+  const k = Tg.Hips.getWorldPosition(new THREE.Vector3()).y / S.Hips.getWorldPosition(new THREE.Vector3()).y, clips = {};
+  for (const c of bot.animations) {
+    const tracks = [];
+    for (const tr of c.tracks) {
+      const [bn, prop] = tr.name.split('.'), b = nm(bn), f = fix[b], v = tr.values.slice();
+      if (!f) continue;
+      if (prop === 'quaternion') { for (let i = 0; i < v.length; i += 4) _q2.copy(f.A).multiply(_q1.fromArray(v, i)).multiply(f.B).toArray(v, i); tracks.push(new THREE.QuaternionKeyframeTrack(f.name + '.quaternion', tr.times, v)); }
+      else if (prop === 'position' && b === 'Hips') { for (let i = 0; i < v.length; i += 3) _d.fromArray(v, i).applyMatrix4(Ms).multiplyScalar(k).applyMatrix4(Mt).toArray(v, i); tracks.push(new THREE.VectorKeyframeTrack(f.name + '.position', tr.times, v)); }
+    }
+    clips[c.name.toLowerCase()] = new THREE.AnimationClip(c.name, c.duration, tracks);
+  }
+  return clips;
+}
+const PANTS = ['#2b3442', '#1d1f24', '#4a5a73', '#5b4a3a', '#3b4636', '#6b6f78'];
+const seed3 = p => p.seed3 || (p.seed3 = Math.random());
+const humanKind = p => p !== player && !isCop(p) && p.type !== 'guard' && seed3(p) < .4 ? 'wom' : 'man';
 function makeHuman(p) {
-  const H = HUM.models[humanKind(p)], g = new THREE.Group(), piv = new THREE.Group(), inner = THREE.SkeletonUtils.clone(H.scene);
-  inner.rotation.y = H.yaw; inner.scale.setScalar(13.5); piv.add(inner); g.add(piv);
-  if (H === HUM.models.civ) inner.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (/body/i.test(o.material.name)) o.material.color.set(p.col); } }); // ponytail: mannequins teintés selon les vêtements
+  const H = HUM.models[humanKind(p)], g = new THREE.Group(), piv = new THREE.Group(), inner = THREE.SkeletonUtils.clone(H.scene), lk = seed3(p);
+  inner.rotation.y = H.yaw; inner.scale.setScalar(H.scale); piv.add(inner); g.add(piv);
+  inner.traverse(o => { // vêtements : haut à la couleur du personnage, pantalon et casquette au hasard
+    if (!o.isMesh) return; const n = o.material.name;
+    if (/Outfit_Top/.test(n)) { o.material = o.material.clone(); o.material.color.set(p === player ? '#c0262e' : p.col); } // le héros : blouson rouge
+    else if (/Outfit_Bottom/.test(n)) { o.material = o.material.clone(); o.material.color.set(isCop(p) ? '#1d2433' : PANTS[Math.floor(lk * 97) % PANTS.length]); }
+    else if (/Headwear/.test(n)) o.visible = p !== player && !isCop(p) && lk * 7 % 1 < .3;
+  });
   const mixer = new THREE.AnimationMixer(inner), act = {};
   for (const k of ['idle', 'walk', 'run']) if (H.clips[k]) { act[k] = mixer.clipAction(H.clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
   const bones = {}; inner.traverse(o => { if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o; });
   const gun = new THREE.Mesh(GEO.box, lam('#1a1a1a')); gun.visible = false; gun.castShadow = true;
   if (bones.RightHand) { bones.RightHand.add(gun); inner.updateMatrixWorld(true); bones.RightHand.getWorldScale(_S); gun.userData.k = 1 / _S.x; }
-  g.userData = { mixer, act, bones, piv, gun, w: { idle: 1, walk: 0, run: 0 } };
+  const skin = [], eyes = []; inner.traverse(o => { if (o.isSkinnedMesh) { if (/Teeth/.test(o.name)) o.visible = false; else (/Eye/.test(o.name) ? eyes : skin).push(o); } });
+  g.userData = { mixer, act, bones, piv, gun, skin, eyes, w: { idle: 1, walk: 0, run: 0 } };
   return g;
 }
 function pointBone(b, x, y, z) { if (!b) return; b.parent.getWorldQuaternion(_q1); _q2.setFromUnitVectors(UPV, _d.set(x, y, z).normalize()); b.quaternion.copy(_q1.invert().multiply(_q2)); b.updateMatrixWorld(true); }
 function poseHuman(g, p, dt) {
-  const u = g.userData, sp = Math.hypot(p.vx || 0, p.vy || 0), down = p.dead || p.injured;
+  const u = g.userData, sp = Math.hypot(p.vx || 0, p.vy || 0), down = p.dead || p.injured, d = Math.hypot(p.x - cam3.position.x, p.y - cam3.position.z);
+  for (const m of u.skin) m.castShadow = d < 450; for (const m of u.eyes) m.visible = d < 220; // détails seulement de près
   g.position.set(p.x, 0, p.y); g.rotation.y = -(p.face || 0);
   u.piv.rotation.z = down ? Math.PI / 2 : 0; u.piv.position.y = down ? 2 : 0; // à terre
   const tw = down ? { idle: 1, walk: 0, run: 0 } : { idle: sp < 6 ? 1 : 0, walk: sp >= 6 && sp < 80 ? 1 : 0, run: sp >= 80 ? 1 : 0 };
