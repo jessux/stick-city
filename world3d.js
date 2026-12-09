@@ -279,7 +279,7 @@ function retargetClips(bot, tgt) {
 }
 const PANTS = ['#2b3442', '#1d1f24', '#4a5a73', '#5b4a3a', '#3b4636', '#6b6f78'];
 const seed3 = p => p.seed3 || (p.seed3 = Math.random());
-const humanKind = p => p === player && HUM.models.hero ? 'hero' : p !== player && !isCop(p) && p.type !== 'guard' && seed3(p) < .4 ? 'wom' : 'man';
+const humanKind = p => p.gf ? (HUM.models.gf ? 'gf' : 'wom') : p === player && HUM.models.hero ? 'hero' : p !== player && !isCop(p) && p.type !== 'guard' && seed3(p) < .4 ? 'wom' : 'man';
 function makeHuman(p) {
   const H = HUM.models[humanKind(p)], g = new THREE.Group(), piv = new THREE.Group(), inner = THREE.SkeletonUtils.clone(H.scene), lk = seed3(p);
   inner.rotation.y = H.yaw; inner.scale.setScalar(H.scale); piv.add(inner); g.add(piv);
@@ -292,10 +292,10 @@ function makeHuman(p) {
   const mixer = new THREE.AnimationMixer(inner), act = {};
   for (const k of ['idle', 'walk', 'run']) if (H.clips[k]) { act[k] = mixer.clipAction(H.clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
   const bones = {}; inner.traverse(o => { if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o; });
-  const gun = new THREE.Mesh(GEO.box, lam('#1a1a1a')); gun.visible = false; gun.castShadow = true;
-  if (bones.RightHand) { bones.RightHand.add(gun); inner.updateMatrixWorld(true); bones.RightHand.getWorldScale(_S); gun.userData.k = 1 / _S.x; }
+  const hold = new THREE.Group(), held = new THREE.Group(); g.add(hold); // armes à feu : posées dans le repère du personnage ; batte, grenade : dans la main
+  if (bones.RightHand) { bones.RightHand.add(held); inner.updateMatrixWorld(true); bones.RightHand.getWorldScale(_S); held.scale.setScalar(1 / _S.x); }
   const skin = [], eyes = []; inner.traverse(o => { if (o.isSkinnedMesh) { if (/Teeth/.test(o.name)) o.visible = false; else (/Eye/.test(o.name) ? eyes : skin).push(o); } });
-  g.userData = { mixer, act, bones, piv, gun, skin, eyes, w: { idle: 1, walk: 0, run: 0 } };
+  g.userData = { mixer, act, bones, piv, hold, held, wp: -1, skin, eyes, w: { idle: 1, walk: 0, run: 0 } };
   return g;
 }
 function pointBone(b, x, y, z) { if (!b) return; b.parent.getWorldQuaternion(_q1); _q2.setFromUnitVectors(UPV, _d.set(x, y, z).normalize()); b.quaternion.copy(_q1.invert().multiply(_q2)); b.updateMatrixWorld(true); }
@@ -309,14 +309,51 @@ function poseHuman(g, p, dt) {
   if (u.act.walk) u.act.walk.timeScale = clamp(sp / 50, .5, 2);
   if (u.act.run) u.act.run.timeScale = clamp(sp / 130, .6, 1.6);
   u.mixer.update(down ? 0 : dt);
-  const w = WEAP[p.wp] || WEAP[0], gun = p.wp >= 2 && !w.grenade, L = GUN_LEN[p.wp] || 0;
-  u.gun.visible = !down && L > 0;
+  const w = WEAP[p.wp] || WEAP[0], gun = p.wp >= 2 && !w.grenade;
+  if (u.wp !== p.wp) { u.wp = p.wp; u.hold.clear(); u.held.clear(); const m = weapon3(p.wp); if (m) (gun ? u.hold : u.held).add(m); }
+  u.hold.visible = u.held.visible = !down;
   if (down) return;
   g.updateMatrixWorld(true);
   const fx = Math.cos(p.face || 0), fz = Math.sin(p.face || 0), B = u.bones; // droite du personnage : (-fz, 0, fx)
-  if (p.hands > 0) { pointBone(B.RightArm, -fz * .3, 1, fx * .3); pointBone(B.LeftArm, fz * .3, 1, -fx * .3); B.RightForeArm && B.RightForeArm.quaternion.identity(); B.LeftForeArm && B.LeftForeArm.quaternion.identity(); u.gun.visible = false; return; }
+  if (p.hands > 0) { pointBone(B.RightArm, -fz * .3, 1, fx * .3); pointBone(B.LeftArm, fz * .3, 1, -fx * .3); B.RightForeArm && B.RightForeArm.quaternion.identity(); B.LeftForeArm && B.LeftForeArm.quaternion.identity(); u.hold.visible = u.held.visible = false; return; }
   if (gun || p.punch > 0) { pointBone(B.RightArm, fx, p.punch > 0 ? .1 : -.04, fz); if (B.RightForeArm) B.RightForeArm.quaternion.identity(); if (B.RightHand) B.RightHand.quaternion.identity(); }
-  if (L) { const k = u.gun.userData.k || 1, t = p.wp === 6 ? 2.6 : 1.4; u.gun.material = lam(p.wp === 1 ? '#a0703a' : '#1a1a1a'); u.gun.scale.set(t * k, L * k, t * k); u.gun.position.set(0, (L / 2 + 1) * k, 0); }
+  if (gun && p.wp >= 3) { pointBone(B.LeftArm, fx - fz * .5, -.08, fz + fx * .5); if (B.LeftForeArm) B.LeftForeArm.quaternion.identity(); } // armes longues : main gauche sous le canon
+  if (gun && B.RightHand) { B.RightHand.getWorldPosition(_d); g.worldToLocal(_d); u.hold.position.set(_d.x + 1, _d.y, _d.z); } // crosse dans la paume, canon droit devant
+}
+// ---------- vraies armes : profils de côté extrudés + tubes (x vers l'avant, y vers le haut, origine = la main) ----------
+function heartSprite() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.fillStyle = '#ff2f6d'; x.beginPath(); x.moveTo(32, 56); x.bezierCurveTo(-8, 28, 14, -2, 32, 18); x.bezierCurveTo(50, -2, 72, 28, 32, 56); x.fill();
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: srgb(new THREE.CanvasTexture(c)), transparent: true, depthWrite: false })); s.scale.setScalar(6); return s;
+}
+const W3 = {};
+function weapon3(wp) {
+  if (!(wp in W3)) {
+    const M = (c, m, r) => new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r });
+    const metal = M('#1d1e22', .85, .35), poly = M('#24252a', .1, .7), wood = M('#6e3f1d', 0, .55), olive = M('#4b5530', .2, .6), bat = M('#c08a50', 0, .45);
+    const ext = (pts, d, m) => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: d, bevelEnabled: true, bevelThickness: .06, bevelSize: .06, bevelSegments: 1 }); g.translate(0, 0, -d / 2); return new THREE.Mesh(g, m); };
+    const tube = (r, x0, x1, y, m, r1 = r) => { const g = new THREE.CylinderGeometry(r1, r, x1 - x0, 12); g.rotateZ(-Math.PI / 2); g.translate((x0 + x1) / 2, y, 0); return new THREE.Mesh(g, m); };
+    const guard = (x0, x1, y) => ext([[x0, y], [x1, y], [x1, y - .25], [x1 - .3, y - .7], [x0, y - .7], [x0, y - .55], [x1 - .4, y - .55], [x1 - .15, y - .2], [x0, y - .15]], .25, metal);
+    const grip = (m, d = .75) => ext([[-.3, .3], [.6, .3], [.25, -1.9], [-.75, -1.9]], d, m);
+    const parts = {
+      1: [(() => { const g = new THREE.CylinderGeometry(.62, .3, 12, 12); g.translate(0, 6.6, 0); return new THREE.Mesh(g, bat); })()], // batte, le long des doigts
+      2: [ext([[-1, .45], [3.3, .45], [3.3, 1.35], [-.8, 1.35], [-1, 1.1]], .7, metal), ext([[-.9, .45], [2.9, .45], [2.9, .12], [.55, .12], [.15, -1.9], [-1, -1.9]], .62, poly), guard(.5, 1.6, .15)],
+      3: [ext([[-2.2, .3], [3.2, .3], [3.2, 1.5], [-2, 1.5], [-2.2, 1.2]], .9, metal), tube(.22, 3.2, 5, .9, metal), grip(poly), ext([[1.3, .3], [2, .3], [2.1, -2.8], [1.4, -2.8]], .6, metal),
+        ext([[-2.2, 1.2], [-5.2, 1], [-5.4, -.6], [-5, -.6], [-4.9, .6], [-2.2, .6]], .25, metal), guard(.6, 1.25, .3)],
+      4: [ext([[-1.4, .2], [2.4, .2], [2.4, 1.4], [-1.2, 1.4], [-1.4, 1.1]], .9, metal), tube(.3, 2.4, 11.5, 1.05, metal), tube(.26, 2.4, 10.2, .45, metal), tube(.5, 4.5, 7.5, .45, wood),
+        ext([[-1.4, 1.25], [-8.3, .8], [-8.4, -1.7], [-7.2, -1.8], [-1.3, -.15], [-.8, .2]], .8, wood), guard(0, 1.1, .2)],
+      5: [ext([[-2, .2], [4, .2], [4, 1.4], [-2, 1.5]], .9, metal), tube(.18, 4, 10.5, .95, metal), tube(.27, 9.9, 10.9, .95, metal), tube(.2, 4, 7.6, 1.5, metal),
+        ext([[4, .25], [7.2, .35], [7.2, 1.25], [4, 1.3]], 1, wood), grip(wood), ext([[1, .2], [2, .2], [2.4, -1.2], [3, -2.6], [2, -3], [1.4, -1.5]], .7, metal),
+        ext([[-2, 1.3], [-8, .9], [-8, -1.3], [-7.3, -1.3], [-2, .3]], .8, wood), guard(.6, 1.1, .2)],
+      6: [tube(.75, -6, 5, 1.6, olive), tube(.95, 5, 8.2, 1.6, metal, 0), tube(1, -7, -6, 1.6, metal, .75), grip(poly, .7), ext([[-1, 2.3], [.4, 2.3], [.4, 3.1], [-.6, 3.1]], .3, metal)],
+      7: [new THREE.Mesh(new THREE.SphereGeometry(.85, 12, 10), olive)],
+    }[wp];
+    const SC = { 2: .85, 3: .8, 4: .8, 5: .78, 6: 1 };
+    W3[wp] = parts ? new THREE.Group().add(...parts) : null;
+    if (W3[wp]) W3[wp].scale.setScalar(SC[wp] || 1);
+    if (wp === 7) W3[wp].position.y = 1.4;
+  }
+  return W3[wp] && W3[wp].clone();
 }
 function drawPed(p, dt) { if (HUM.ok) poseHuman(obj3(p, makeHuman, humanKind(p) + p.col), p, dt); else poseStick(obj3(p, makeStick, p.col + p.hat), p); }
 
@@ -430,6 +467,7 @@ function render3D() {
     if (k.hidden > 0 || Math.abs(k.x - player.x) > 900 || Math.abs(k.y - player.y) > 900) continue;
     obj3(k, () => lootSprite(k), lootKey(k)).position.set(k.x, 12 + Math.sin(t * 3 + k.x) * 2, k.y);
   }
+  if (G.heart) { const s = obj3(G.heart, heartSprite, 'hrt'); s.position.set(G.heart.x, 27 + (2 - G.heart.t) * 6, G.heart.y); s.material.opacity = Math.min(1, G.heart.t); }
   for (const gr of grenades) { const m = obj3(gr, () => new THREE.Mesh(GEO.head, lam('#2b3a1f')), 'g'); m.scale.setScalar(.7); m.position.set(gr.x, 3 + Math.max(0, Math.sin((1.6 - gr.fuse) / .9 * Math.PI)) * 22, gr.y); }
   const ms = G.mission ? G.mission.markers().filter(Boolean) : [];
   if (G.gps && !G.gps.dead && G.gps !== player.car) ms.push(G.gps);

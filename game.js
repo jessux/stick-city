@@ -4,7 +4,7 @@ const G = {
   money: 500, heat: 0, lostT: 0, seen: false, seenT: 0, dispT: 0, time: 9 * 60, done: 0, pk: [], style: { col: '#ffffff', hat: null },
   mission: null, pending: null, hold: { t: null, time: 0 }, story: 0, fight: 0, evT: 90, paused: false, map: false, menu: false, started: false, dead: 0, deadMsg: '', bustT: 0,
   zone: '', zoneT: 0, flash: null, toastT: 0, toastA: '', toastB: '', notes: [], prompt: '', sprayCD: 0, popT: 0, flowT: 0, sirenT: 0,
-  stats: { kills: 0, cops: 0, cars: 0, missions: 0 }, seed: 0, god: false, rain: 0, rainT: 200, gps: null,
+  stats: { kills: 0, cops: 0, cars: 0, missions: 0 }, seed: 0, god: false, rain: 0, rainT: 200, gps: null, gf: { met: false, love: 0, miss: 0, giftT: 0, kissT: 0, scareT: 0 },
   stars() { let s = 0; for (let i = 1; i <= 5; i++) if (this.heat >= HEAT[i]) s = i; return s; },
 };
 const toast = (a, b = '') => { G.toastA = a; G.toastB = b; G.toastT = 3; };
@@ -80,7 +80,12 @@ function respawn() {
   if (player.car) { player.car.driver = null; player.car = null; }
   const at = nearestPOI(busted ? 'police' : 'hospital');
   Object.assign(player, { x: at.x, y: at.y + 10, dead: false, hp: 100, armor: 0, vx: 0, vy: 0, stun: 0 });
-  if (busted) { const fine = Math.min(G.money, 100 + s * 300); G.money -= fine; player.ammo = player.ammo.map((a, i) => i === 0 ? Infinity : i === 1 ? a : 0); player.wp = 0; toast('ARRÊTÉ', 'Amende ' + fmt(fine) + ', armes saisies'); }
+  if (gf) gfEndDate();
+  if (busted) {
+    const fine = Math.min(G.money, 100 + s * 300), bail = G.gf.love >= 60; G.money -= fine; // à 60 % d'amour, Inès paie la caution : tu gardes tes armes
+    if (!bail) { player.ammo = player.ammo.map((a, i) => i === 0 ? Infinity : i === 1 ? a : 0); player.wp = 0; }
+    toast('ARRÊTÉ', 'Amende ' + fmt(fine) + (bail ? ', ' + GF + ' a payé ta caution : armes gardées' : ', armes saisies'));
+  }
   else { const bill = Math.min(G.money, 100 + Math.floor(G.money * .05)); G.money -= bill; toast('HÔPITAL', 'Facture ' + fmt(bill)); }
   calmCops();
   peds = peds.filter(p => !isCop(p) || p.persist); cars = cars.filter(c => !c.siren); helis = [];
@@ -90,6 +95,7 @@ function respawn() {
 
 // ---------- hooks appelés par ents.js ----------
 G.onHurt = (p, by, killed) => {
+  if (p === gf) gfHurt(by, killed);
   if (p === player) { if (killed) die(false); return; }
   if (by === player) {
     if (killed) G.stats.kills++;
@@ -106,7 +112,7 @@ G.onHurt = (p, by, killed) => {
 };
 G.onCarHurt = (c, by) => { if (by === player && (c.model === 'police' || c.model === 'swat') && c.driver && c.driver !== player) crime(.4, c.x, c.y); };
 G.onCarDestroyed = c => { if (c.killer === player) crime(c.model === 'police' || c.model === 'swat' ? 2.5 : .8, c.x, c.y); };
-G.onShot = sh => { if (sh !== player) return; panic(player.x, player.y, 380); crime(.35, player.x, player.y, true); };
+G.onShot = sh => { if (sh !== player) return; if (gfWith() && G.gf.scareT <= 0) { G.gf.scareT = 8; love(-1, GF + " n'aime pas les coups de feu"); } panic(player.x, player.y, 380); crime(.35, player.x, player.y, true); };
 G.onHeliDown = h => { crime(4, h.x, h.y); toast('HÉLICO ABATTU'); };
 
 // ---------- joueur ----------
@@ -124,6 +130,7 @@ function enterCar(c) {
     crime(cop ? 2 : .6, c.x, c.y, !cop);
   }
   c.driver = player; c.ai = null; player.car = c; c.siren = false;
+  if (gf && !gf.dead && dist(gf, c) < 140) { gf.car = c; note(GF + ' monte avec toi'); }
   note(MODELS[c.model].name + (c.model === 'taxi' || c.model === 'police' || c.model === 'ambulance' ? '  —  [T] pour le service' : ''));
 }
 function exitCar() {
@@ -203,12 +210,14 @@ function updatePlayer(dt) {
     if (!R3.on || mouse.down || view3.aim) p.face = aim; else if (m) p.face += angDiff(Math.atan2(my, mx), p.face) * Math.min(1, dt * 12);
     if (pressed.has('KeyF')) { const c = nearestCar(); if (c) enterCar(c); }
     if (pressed.has('KeyE')) interact();
+    if (pressed.has('KeyB')) gfKiss();
   }
   // texte d'aide
   G.prompt = '';
   if (!p.car) {
     const c = nearestCar(), poi = POIS.find(q => dist(q, p) < 44);
     if (poi && !['spray'].includes(poi.type)) G.prompt = '[E] ' + poi.name;
+    else if (gf && !gf.car && dist(gf, p) < 30 && G.gf.kissT <= 0) G.prompt = '[B] Embrasser ' + GF;
     else if (c) G.prompt = (c.driver ? '[F] Voler : ' : '[F] Monter : ') + MODELS[c.model].name;
   } else if (carSpeed(p.car) < 150) G.prompt = '[F] Sortir';
 }
@@ -278,7 +287,7 @@ function update(dt) {
   const walkers = peds.filter(p => !p.car); if (!player.car && !player.dead) walkers.push(player);
   for (const c of cars) if (carSpeed(c) > 5 || c.dead) for (const p of walkers) if (!p.dead) carVsPed(c, p);
   for (let i = 0; i < walkers.length; i++) for (let j = i + 1; j < walkers.length; j++) {
-    const a = walkers[i], b = walkers[j]; if (a.dead || b.dead) continue;
+    const a = walkers[i], b = walkers[j]; if (a.dead || b.dead || a.kiss > 0 || b.kiss > 0) continue;
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
     if (d > 0 && d < 15) { const o = (15 - d) / 2; a.x -= dx / d * o; a.y -= dy / d * o; b.x += dx / d * o; b.y += dy / d * o; }
   }
@@ -292,7 +301,7 @@ function update(dt) {
   decals = decals.filter(d => d.life > 0);
   if (G.flash && (G.flash.t -= dt) < 0) G.flash = null;
   shake *= Math.exp(-8 * dt);
-  updateWanted(dt); checkBust(dt); updateMission(dt);
+  updateWanted(dt); checkBust(dt); updateMission(dt); updateGf(dt);
   if ((G.sprayCD -= dt) < 0 && player.car) {
     const sp = POIS.find(q => q.type === 'spray' && dist(q, player.car) < 60);
     if (sp) {
@@ -328,7 +337,7 @@ function startGame(sv) {
   player = makePed(home.x, home.y + 14, 'player');
   Object.assign(player, { col: '#ffffff', hat: null, ammo: [Infinity, 0, 30, 0, 0, 0, 0, 0], wp: 0, punch: 0 });
   if (sv) {
-    Object.assign(G, { money: sv.money, done: sv.done, story: sv.story || 0, fight: sv.fight || 0, pk: sv.pk || [], style: sv.style || G.style, time: sv.time || G.time, stats: sv.stats || G.stats });
+    Object.assign(G, { money: sv.money, done: sv.done, story: sv.story || 0, fight: sv.fight || 0, pk: sv.pk || [], style: sv.style || G.style, time: sv.time || G.time, stats: sv.stats || G.stats }); Object.assign(G.gf, sv.gf);
     player.ammo = sv.ammo.map(a => a < 0 ? Infinity : a); player.col = G.style.col; player.hat = G.style.hat;
     pickups = pickups.filter(k => k.type !== 'package' || !G.pk.includes(k.id));
   }

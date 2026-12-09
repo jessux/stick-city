@@ -337,6 +337,7 @@ function wanderTarget(p) {
 function updatePed(p, dt) {
   if (p.dead) { p.deadT += dt; p.vx *= .85; p.vy *= .85; p.x += p.vx * dt; p.y += p.vy * dt; return; }
   p.cool -= dt; if (p.punch > 0) p.punch -= dt;
+  if (p.car) { p.x = p.car.x; p.y = p.car.y; p.vx = p.vy = 0; return; } // passagère
   if (p.hands > 0) { p.vx = p.vy = 0; if ((p.hands -= dt) <= 0) { p.state = 'flee'; p.fleeT = 7; p.fx = player.x; p.fy = player.y; } return; } // mains en l'air
   if (p.held > 0) { p.held -= dt; p.vx = p.vy = 0; return; } // tenu en joue
   if ((p.dodgeT = (p.dodgeT ?? rand(0, .15)) - dt) < 0 && !p.persist && p.state !== 'attack' && p.stun <= 0) { // s'écarter d'une voiture lancée
@@ -360,6 +361,13 @@ function updatePed(p, dt) {
       const foe = peds.find(o => !o.dead && !o.car && (o.type === 'g1' || o.type === 'g2') && o.type !== p.type && dist(o, p) < 230);
       if (foe) { p.state = 'attack'; p.target = foe; }
     }
+  } else if (p.state === 'follow') { // la copine marche à côté du joueur, main dans la main
+    const d = dist(p, player), sa = player.face + Math.PI / 2, tx = player.x + Math.cos(sa) * 13, ty = player.y + Math.sin(sa) * 13;
+    if (p.kiss > 0) { p.kiss -= dt; p.face = Math.atan2(player.y - p.y, player.x - p.x); if (d > 7) { mx = player.x - p.x; my = player.y - p.y; sp = 50; } } // elle s'approche pour t'embrasser
+    else if (Math.hypot(tx - p.x, ty - p.y) > 6) {
+      const tp = lineClear(p.x, p.y, player.x, player.y) ? { x: tx, y: ty } : flowTarget(p.x, p.y, -1, 2);
+      mx = tp.x - p.x; my = tp.y - p.y; sp = d > 60 ? 195 : Math.max(60, Math.hypot(player.vx, player.vy) + 10);
+    } else p.face = player.face;
   } else if (p.state === 'flee') {
     sp = 150; mx = p.x - p.fx; my = p.y - p.fy;
     if (p.stuck > .6) { p.fx = p.x + rand(-50, 50); p.fy = p.y + rand(-50, 50); p.stuck = 0; }

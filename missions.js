@@ -6,6 +6,7 @@ const POI_DEF = [
   ['spray', 'Carrosserie', '#2ee6a6', '~', .25, .78], ['spray', 'Carrosserie', '#2ee6a6', '~', .66, .24], ['clothes', 'Fringues', '#ff6ad5', 'V', .44, .38],
   ['dealer', 'Concession', '#9ad0ff', 'C', .6, .6], ['boss', 'Le Parrain', '#e8364f', 'B', .28, .5], ['lou', 'Mama Lou', '#b07cff', 'L', .64, .46],
   ['turbo', 'Turbo', '#ffe14a', 'T', .55, .8], ['ring', 'Combats de rue', '#ff4d5e', 'K', .18, .62], ['pizza', 'Pizzeria', '#ff9b45', 'Z', .47, .72],
+  ['gf', 'Chez Inès', '#ff7eb6', '♥', .38, .22], ['club', 'Club Néon', '#c77dff', '♪', .15, .42],
 ];
 function placePOIs() {
   for (const [type, name, col, ico, fx, fy] of POI_DEF) { const d = findDoor(fx * WORLD, fy * WORLD); POIS.push({ type, name, col, ico, x: d.x, y: d.y }); }
@@ -290,7 +291,8 @@ function mPizza() {
 function pizzaMenu() {
   openMenu('Pizzeria', 'Trois pizzas à livrer pendant qu\'elles sont chaudes. Plus tu vas vite, plus le pourboire est gros.', [
     { label: 'Prendre la tournée', right: 'Annexe', disabled: busy(), fn: () => { freeMission(); startMission(mPizza()); } },
-  ]);
+    gfWith() && { label: 'Dîner en tête-à-tête avec ' + GF, right: fmt(80), disabled: G.money < 80 || gf.dinner, fn: buy(80, () => { gf.dinner = 1; G.time = (G.time + 90) % 1440; player.hp = 100; love(10, 'Dîner aux chandelles'); }, closeMenu) },
+  ].filter(Boolean));
 }
 // événement de rue spontané : un voleur à l'arraché
 function mThief() {
@@ -393,6 +395,8 @@ function interact() {
   else if (p.type === 'police') openMenu('Commissariat', G.stars() ? 'Tu veux te rendre ? Amende : ' + fmt(G.stars() * 400) : 'Rien à signaler.', G.stars() ? [{ label: 'Payer l\'amende et effacer les étoiles', right: fmt(G.stars() * 400), disabled: G.money < G.stars() * 400, fn: () => { G.money -= G.stars() * 400; calmCops(); } }] : []);
   else if (p.type === 'ring') fightMenu();
   else if (p.type === 'pizza') pizzaMenu();
+  else if (p.type === 'gf') gfMenu();
+  else if (p.type === 'club') clubMenu();
   else if (CONTACTS[p.type]) brief(p.type);
 }
 const CONTACTS = {
@@ -420,6 +424,72 @@ function offer(name, m, st) {
 // ---------- sauvegarde (localStorage, peut être absent) ----------
 const SAVE_KEY = 'stickcity-v1';
 function save() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: G.seed, money: G.money, ammo: player.ammo.map(a => a === Infinity ? -1 : a), done: G.done, story: G.story, fight: G.fight, pk: G.pk, style: G.style, time: G.time, stats: G.stats })); } catch (e) { }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: G.seed, money: G.money, ammo: player.ammo.map(a => a === Infinity ? -1 : a), done: G.done, story: G.story, fight: G.fight, pk: G.pk, style: G.style, time: G.time, stats: G.stats, gf: { met: G.gf.met, love: G.gf.love } })); } catch (e) { }
 }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
+
+// ---------- Inès, la copine : rendez-vous, cadeaux, bisous, nuits chez elle ----------
+// G.gf = { met, love 0-100, miss (minutes sans la voir) } ; pendant un rendez-vous, `gf` est son piéton qui te suit (et monte en voiture)
+const GF = 'Inès';
+let gf = null;
+const gfWith = () => gf && !gf.dead && dist(gf, player) < 120;
+function love(d, why) { G.gf.love = clamp(G.gf.love + d, 0, 100); note(`♥ ${why}  (${d > 0 ? '+' : ''}${d})`); }
+function startDate() {
+  const h = nearestPOI('gf');
+  gf = makePed(h.x, h.y + 12, 'civ');
+  Object.assign(gf, { gf: true, persist: true, tough: false, col: '#ff7eb6', state: 'follow' });
+  peds.push(gf); note(GF + ' te prend la main. [B] pour l\'embrasser'); G.gf.miss = 0;
+}
+function gfEndDate(keep) { // keep : elle reste dans la rue (blessée, en fuite), sinon elle rentre chez elle
+  if (!gf) return;
+  if (keep) gf.persist = false; else peds = peds.filter(p => p !== gf);
+  gf.gf = false; gf.car = null; gf = null;
+}
+function gfMenu() {
+  const g = G.gf, h = Math.floor(G.time / 60), night = h >= 20 || h < 6;
+  if (!g.met) return openMenu(GF, "Inès : C'est toi, le nouveau dont tout le quartier parle ? Tu n'as pas l'air si terrible… Tu m'invites à sortir ?", [
+    { label: 'Lui proposer un rendez-vous', fn: () => { g.met = true; g.love = 15; startDate(); } }]);
+  const say = g.love < 30 ? 'Inès : Alors, tu m\'emmènes où ce soir ?' : g.love < 60 ? 'Inès : Je pensais justement à toi…' : 'Inès : Te voilà enfin, mon cœur.';
+  openMenu(`${GF}  ♥ ${Math.round(g.love)} %`, say, [
+    gf ? { label: 'La raccompagner', fn: () => { love(4, 'Belle soirée'); gfEndDate(); } } : { label: 'Sortir avec elle', fn: () => startDate() },
+    { label: 'Lui offrir des fleurs', right: fmt(100), disabled: G.money < 100 || g.giftT > 0, fn: buy(100, () => { g.giftT = 240; love(6, 'Elle adore les fleurs'); }, gfMenu) },
+    { label: 'Lui offrir un bijou', right: fmt(1500), disabled: G.money < 1500 || g.giftT > 0, fn: buy(1500, () => { g.giftT = 240; love(15, 'Elle ne le quitte plus'); }, gfMenu) },
+    { label: 'Passer la nuit chez elle', right: g.love < 50 ? '♥ 50 %' : night ? '' : 'le soir', disabled: g.love < 50 || !night, fn: () => { gfEndDate(); G.time = 8 * 60; player.hp = 100; love(5, 'Une nuit ensemble'); toast('LE LENDEMAIN MATIN', GF + ' te prépare un café'); save(); } },
+    g.love >= 30 && { label: 'Sauvegarder (elle t\'a donné une clé)', fn: () => { save(); note('Partie sauvegardée'); } },
+  ].filter(Boolean));
+}
+function clubMenu() {
+  if (!gfWith()) return openMenu('Club Néon', 'Le videur : Ce soir, c\'est soirée couples. Reviens accompagné.', []);
+  openMenu('Club Néon', 'Lumières, basses, et ' + GF + ' qui t\'entraîne sur la piste.', [
+    { label: 'Danser avec ' + GF, right: fmt(40), disabled: G.money < 40 || gf.dance, fn: buy(40, () => { gf.dance = 1; G.time = (G.time + 120) % 1440; love(10, 'Vous avez dansé jusqu\'à la fermeture'); }, closeMenu) },
+  ]);
+}
+function gfKiss() {
+  if (!gf || gf.car || player.car || dist(gf, player) > 30 || G.gf.kissT > 0) return;
+  G.gf.kissT = 10; gf.kiss = 1.6; player.face = Math.atan2(gf.y - player.y, gf.x - player.x); gf.face = player.face + Math.PI;
+  G.heart = { x: (gf.x + player.x) / 2, y: (gf.y + player.y) / 2, t: 2 }; // cœur au-dessus du couple (vue 3D)
+  if ((gf.kisses = (gf.kisses || 0) + 1) <= 3) love(2, GF + ' t\'embrasse'); else note(GF + ' t\'embrasse');
+  sfx('pick');
+}
+function gfHurt(by, killed) { // appelé par G.onHurt
+  if (by === player) { love(killed ? -60 : -30, killed ? 'Tu as tué ' + GF + '…' : GF + ' : Ne me touche plus jamais !'); gfEndDate(true); }
+  else if (killed) { love(-15, GF + ' a été blessée, elle passe la nuit à l\'hôpital'); gfEndDate(true); }
+}
+function updateGf(dt) {
+  const g = G.gf; if (!g.met) return;
+  g.giftT -= dt; g.kissT -= dt; g.scareT -= dt; if (G.heart && (G.heart.t -= dt) < 0) G.heart = null;
+  if (!gf) { // elle attend ton appel
+    if ((g.miss += dt) > 1440) { g.miss = 720; love(-5, GF + ' se sent délaissée'); }
+    else if (g.miss > 720 && !g.called) { g.called = true; note(GF + ' : Tu me manques… On sort ce soir ? (♥ sur la carte)'); }
+    return;
+  }
+  g.miss = 0; g.called = false;
+  if (gf.state === 'wander') gf.state = 'follow'; // après une frayeur, elle revient vers toi
+  const c = player.car;
+  if (gf.car && gf.car !== c) { const o = gf.car; gf.car = null; gf.x = o.x + Math.sin(o.a) * (o.m.wid / 2 + 12); gf.y = o.y - Math.cos(o.a) * (o.m.wid / 2 + 12); } // elle descend avec toi
+  if (!gf.car && dist(gf, c || player) > 900) { love(-6, GF + ' est rentrée seule, vexée'); return gfEndDate(); }
+  if (gf.car) {
+    if (G.stars()) { if ((gf.fear = (gf.fear || 0) + dt) > 10) { gf.fear = 0; love(-2, GF + ' a peur des flics'); } }
+    else if (carSpeed(c) > 60 && (gf.ride = (gf.ride || 0) + dt) > 30) { gf.ride = 0; love(1, 'Balade en voiture avec ' + GF); }
+  }
+}
