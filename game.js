@@ -72,6 +72,8 @@ function die(busted) {
   if (G.mission) endMission(false, busted ? 'Arrêté' : 'Tu es mort');
   sfx('fail');
 }
+// direction dégagée (ni mur derrière la caméra, ni mur devant) pour la caméra 3D
+const openYaw = () => [0, 1, 2, 3].map(k => k * Math.PI / 2).find(a => !solidAt(player.x - Math.cos(a) * 50, player.y - Math.sin(a) * 50) && !solidAt(player.x + Math.cos(a) * 60, player.y + Math.sin(a) * 60)) || 0;
 function respawn() {
   const busted = G.busted, s = G.stars();
   if (player.car) { player.car.driver = null; player.car = null; }
@@ -81,7 +83,8 @@ function respawn() {
   else { const bill = Math.min(G.money, 100 + Math.floor(G.money * .05)); G.money -= bill; toast('HÔPITAL', 'Facture ' + fmt(bill)); }
   calmCops();
   peds = peds.filter(p => !isCop(p) || p.persist); cars = cars.filter(c => !c.siren); helis = [];
-  G.bustT = 0;
+  view3.yaw = openYaw(); player.face = view3.yaw;
+  G.bustT = 0; G.dead = 0; // G.dead finit légèrement négatif : sans ça le joueur reste bloqué
 }
 
 // ---------- hooks appelés par ents.js ----------
@@ -144,7 +147,8 @@ function updatePlayer(dt) {
   }
   if (p.car) {
     const c = p.car;
-    driveCar(c, (K.up() ? 1 : 0) - (K.down() ? 1 : 0), (K.right() ? 1 : 0) - (K.left() ? 1 : 0), keys.has('Space'), dt);
+    const tj = joy.x || joy.y; // joystick tactile : gaz et volant progressifs
+    driveCar(c, tj ? -joy.y : (K.up() ? 1 : 0) - (K.down() ? 1 : 0), tj ? joy.x : (K.right() ? 1 : 0) - (K.left() ? 1 : 0), keys.has('Space'), dt);
     p.x = c.x; p.y = c.y; p.face = aim;
     if (pressed.has('KeyH')) { sfx('horn'); panic(c.x + Math.cos(c.a) * 60, c.y + Math.sin(c.a) * 60, 90); }
     if (pressed.has('KeyF') && carSpeed(c) < 150) exitCar();
@@ -290,7 +294,7 @@ function startGame(sv) {
     pickups = pickups.filter(k => k.type !== 'package' || !G.pk.includes(k.id));
   }
   cam.x = player.x; cam.y = player.y; computeFlow(player.x, player.y);
-  view3.yaw = [0, 1, 2, 3].map(k => k * Math.PI / 2).find(a => !solidAt(player.x - Math.cos(a) * 50, player.y - Math.sin(a) * 50) && !solidAt(player.x + Math.cos(a) * 60, player.y + Math.sin(a) * 60)) || 0;
+  view3.yaw = openYaw();
   for (let i = 0; i < 12; i++) populate();
   G.started = true; document.getElementById('title').hidden = true;
   toast('STICK CITY', sv ? 'Bon retour' : 'Les contacts B, L et T ont du travail pour toi');

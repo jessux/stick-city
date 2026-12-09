@@ -72,7 +72,7 @@ function driveCar(c, thr, steer, hand, dt) {
   const m = c.m, fx = Math.cos(c.a), fy = Math.sin(c.a);
   let fwd = c.vx * fx + c.vy * fy, lat = -c.vx * fy + c.vy * fx;
   const weak = c.hp < c.maxHp * .25 ? .6 : 1;
-  if (thr > 0) fwd += (fwd < -5 ? m.acc * 2 : m.acc * weak) * thr * dt;
+  if (thr > 0) fwd += (fwd < -5 ? m.acc * 2 : m.acc * weak * .45) * thr * dt; // .45 : ~2,5 s pour la vitesse max (toutes les voitures, police comprise)
   else if (thr < 0) fwd -= (fwd > 5 ? m.acc * 1.8 : m.acc * .6) * -thr * dt;
   fwd = clamp(fwd, -m.max * .4, m.max * weak);
   fwd *= Math.exp(-(thr === 0 ? .8 : .15) * dt);
