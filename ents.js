@@ -360,7 +360,7 @@ function updatePed(p, dt) {
     else {
       const w = WEAP[p.wp], d = dist(p, tgt), range = w.melee ? w.range + 4 : 260, clear = lineClear(p.x, p.y, tgt.x, tgt.y);
       const arrestOnly = p.type === 'cop' && t === player && G.stars() < 2;
-      sp = 120;
+      sp = arrestOnly ? 92 : 120; // 1 étoile : le flic court moins vite que toi (100 en marchant, 175 en sprint)
       if (d > (arrestOnly ? 12 : range * .7) || !clear) {
         const tp = (clear || t !== player) ? tgt : flowTarget(p.x, p.y, -1, 2);
         mx = tp.x - p.x; my = tp.y - p.y;

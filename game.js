@@ -192,7 +192,7 @@ function updatePlayer(dt) {
     let mx = (K.right() ? 1 : 0) - (K.left() ? 1 : 0), my = (K.down() ? 1 : 0) - (K.up() ? 1 : 0);
     if (R3.on) { const f = -my, r = mx, c = Math.cos(view3.yaw), s = Math.sin(view3.yaw); mx = c * f - s * r; my = s * f + c * r; } // relatif à la caméra
     const m = Math.hypot(mx, my);
-    const sp = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(joy.x, joy.y) > .9 ? 175 : 100;
+    const sp = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(joy.x, joy.y) > .7 ? 175 : 100;
     if (p.stun > 0) { p.stun -= dt; p.vx *= Math.exp(-6 * dt); p.vy *= Math.exp(-6 * dt); }
     else if (m) { p.vx = mx / m * sp; p.vy = my / m * sp; } else { p.vx = 0; p.vy = 0; }
     p.x += p.vx * dt; p.y += p.vy * dt; collideCircle(p, p.r);
