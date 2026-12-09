@@ -337,6 +337,7 @@ function updatePed(p, dt) {
   if (p.dead) { p.deadT += dt; p.vx *= .85; p.vy *= .85; p.x += p.vx * dt; p.y += p.vy * dt; return; }
   p.cool -= dt; if (p.punch > 0) p.punch -= dt;
   if (p.hands > 0) { p.vx = p.vy = 0; if ((p.hands -= dt) <= 0) { p.state = 'flee'; p.fleeT = 7; p.fx = player.x; p.fy = player.y; } return; } // mains en l'air
+  if (p.held > 0) { p.held -= dt; p.vx = p.vy = 0; return; } // tenu en joue
   let mx = 0, my = 0, sp = p.speed;
   if (p.stun > 0) { p.stun -= dt; p.vx *= Math.exp(-6 * dt); p.vy *= Math.exp(-6 * dt); }
   else if (p.state === 'wander') {
@@ -383,7 +384,7 @@ function updatePed(p, dt) {
 // réaction d'un piéton à une agression
 function provoke(p, by) {
   if (!by || by === p || p.dead) return;
-  p.hands = 0;
+  p.hands = p.held = 0;
   if (p.type === 'civ') {
     if (p.tough && Math.random() < .7) { p.state = 'attack'; p.target = by; }
     else { p.state = 'flee'; p.fleeT = 8; p.fx = by.x; p.fy = by.y; }

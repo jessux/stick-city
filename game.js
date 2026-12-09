@@ -149,6 +149,7 @@ function holdUp(dt, t) {
   const c = t && t.kind === 'car' ? t : null;
   if (t && (dist(t, p) > (c ? 170 : 220) || (c && (carSpeed(c) > 70 || c.driver.type !== 'civ' || c.driver.persist)))) t = null;
   if (t !== G.hold.t) G.hold = { t, time: 0 };
+  if (t && !c && t.type === 'civ') { t.held = .3; t.face = Math.atan2(p.y - t.y, p.x - t.x); } // le passant se fige tant qu'on le vise
   if (!t || (G.hold.time += dt) < .6) return;
   t.robbed = true; crime(1, t.x, t.y, true);
   if (c) {
