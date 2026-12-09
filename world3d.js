@@ -246,12 +246,14 @@ function loadHumans() { // ponytail: modèles de démo de Three.js (homme Ready 
       return { scene: g.scene, clips: retargetClips(bot, g.scene), yaw: Math.PI / 2, scale: h / new THREE.Box3().setFromObject(g.scene).getSize(new THREE.Vector3()).y };
     };
     HUM.models = { man: prep(man, 25), wom: prep(wom, 23.5) }; HUM.ok = true;
-    new THREE.FBXLoader().load('models/hero.fbx', fbx => { // le héros : modèle Tripo, squelette posé par Mixamo, textures Tripo
-      const tx = f => new THREE.TextureLoader().load('models/hero_' + f + '.jpg');
+    // le héros : modèle Tripo, squelette posé par Mixamo, textures Tripo ; l'artifact ne sert pas les .fbx, d'où le repli sur le dépôt GitHub via jsDelivr
+    const hero = b => new THREE.FBXLoader().load(b + 'models/hero.fbx', fbx => {
+      const tx = f => new THREE.TextureLoader().load(b + 'models/hero_' + f + '.jpg');
       const mat = new THREE.MeshStandardMaterial({ map: srgb(tx('base')), normalMap: tx('nor'), roughnessMap: tx('rough'), metalness: 0 });
       fbx.traverse(o => { if (o.isMesh) o.material = mat; });
       HUM.models.hero = prep({ scene: fbx }, 25);
-    }, undefined, e => console.warn('héros 3D indisponible', e));
+    }, undefined, e => b ? console.warn('héros 3D indisponible', e) : hero('https://cdn.jsdelivr.net/gh/jessux/stick-city@main/'));
+    hero('');
   }).catch(e => console.warn('personnages 3D indisponibles', e));
 }
 // Recopie les animations du mannequin sur un autre squelette Mixamo (mêmes noms d'os, axes différents) :
