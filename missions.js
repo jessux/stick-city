@@ -494,9 +494,32 @@ function updateGf(dt) {
   }
 }
 
-// ---------- cinématique : la nuit chez Inès (pudique : on coupe à la porte, la nuit passe sur l'immeuble) ----------
-const CINE_END = 18;
+// ---------- cinématique : la nuit chez Inès, façon bande-annonce (sensuel mais jamais explicite : on coupe aux stores) ----------
+const CINE_END = 24;
 function nightDone() { gfEndDate(); G.time = 8 * 60; player.hp = 100; love(5, 'Une nuit ensemble'); toast('LE LENDEMAIN MATIN', GF + " t'a préparé un café"); save(); }
+function cineMusic(len) { // slow jazzy synthétisé : nappes, basse, charleston feutré, solo « saxo »
+  if (!AC || muted) return null;
+  const t0 = AC.currentTime + .05, M = AC.createGain(), B = .8, hz = n => 440 * 2 ** ((n - 69) / 12);
+  M.gain.setValueAtTime(0, t0); M.gain.linearRampToValueAtTime(.6, t0 + 1.5); M.gain.setValueAtTime(.6, t0 + len - 1.5); M.gain.linearRampToValueAtTime(0, t0 + len); M.connect(AC.destination);
+  const note = (wave, n, at, dur, v, cut, vib = 0) => {
+    const o = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(), s = t0 + at;
+    o.type = wave; o.frequency.value = hz(n); f.type = 'lowpass'; f.frequency.value = cut;
+    if (vib) { const l = AC.createOscillator(), lg = AC.createGain(); l.frequency.value = 5.2; lg.gain.value = vib; l.connect(lg); lg.connect(o.frequency); l.start(s + .25); l.stop(s + dur + .4); }
+    g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(v, s + Math.min(.06 + dur * .2, .7)); g.gain.setTargetAtTime(0, s + dur * .9, .15);
+    o.connect(f); f.connect(g); g.connect(M); o.start(s); o.stop(s + dur + 1);
+  };
+  const hit = (at, hp, v, d) => { const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), s = t0 + at; n.buffer = noiseBuf; f.type = hp ? 'highpass' : 'lowpass'; f.frequency.value = hp ? 7000 : 140; g.gain.setValueAtTime(v, s); g.gain.exponentialRampToValueAtTime(.001, s + d); n.connect(f); f.connect(g); g.connect(M); n.start(s); n.stop(s + d); };
+  const CH = [[45, 60, 64, 67, 71], [41, 57, 60, 64, 69], [38, 57, 60, 62, 65], [40, 56, 59, 62, 65]]; // Am9, Fmaj7, Dm9, E7
+  for (let bar = 0; bar * 4 * B < len; bar++) {
+    const [root, ...ch] = CH[bar % 4], at = bar * 4 * B;
+    for (const n of ch) note('triangle', n, at, 4 * B, .04, 900);
+    note('sine', root, at, 1.5 * B, .3, 300); note('sine', root, at + 2.5 * B, .5 * B, .2, 300); note('sine', root + 7, at + 3 * B, .9 * B, .2, 300);
+    for (let b = 0; b < 4; b++) { hit(at + (b + .5) * B, 1, .035, .06); if (b % 2 === 0) hit(at + b * B, 0, .5, .3); }
+  }
+  for (const [b, n, d] of [[2, 76, 1], [3, 74, .5], [3.5, 72, 2.5], [8, 69, 1], [9, 72, .5], [9.5, 74, 3], [16, 76, .5], [16.5, 79, .5], [17, 81, 1], [18, 79, .5], [18.5, 76, 3], [24, 74, 1], [25, 72, 1], [26, 69, 4]])
+    note('sawtooth', n, b * B, d * B, .05, 1500, 4);
+  return M;
+}
 function nightCine() {
   const h = nearestPOI('gf'); let dir = null, wall = 99;
   for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; for (let l = 4; l < 70; l += 2) if (solidAt(h.x + Math.cos(a) * l, h.y + Math.sin(a) * l)) { if (l < wall) { wall = l; dir = a; } break; } }
@@ -505,48 +528,65 @@ function nightCine() {
   const ux = Math.cos(dir), uy = Math.sin(dir), door = { x: h.x + ux * (wall - 3), y: h.y + uy * (wall - 3) }; // u : vers l'immeuble
   let far = 40; for (let l = 40; l <= 140; l += 5) { if (solidAt(door.x - ux * l, door.y - uy * l)) break; far = l - 6; }
   peds = peds.filter(p => p === gf || p.persist || dist(p, h) > 90);
-  G.cine = { t: 0, h, door, ux, uy, sx: -uy, sy: ux, far, t0: G.time, wp: player.wp, cam: null, lamp: null };
+  G.cine = { t: 0, h, door, ux, uy, sx: -uy, sy: ux, far, t0: G.time, wp: player.wp, cam: null, lamp: null, music: cineMusic(CINE_END) };
+  renderer.domElement.style.filter = 'saturate(1.25) contrast(1.08) sepia(.12)'; // étalonnage chaud
   player.wp = 0; mouse.down = false; view3.aim = false; G.notes.length = 0;
 }
 function updateCine(dt) {
   const c = G.cine, t = (c.t += dt), { h, door, ux, uy, sx, sy } = c, face = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
   const put = (p, x, y, f, v = 0) => { p.x = x; p.y = y; p.face = f; p.vx = Math.cos(f) * v; p.vy = Math.sin(f) * v; };
+  const at = (k, d) => ({ x: door.x - ux * k + sx * d, y: door.y - uy * k + sy * d }); // k : distance au mur, d : le long du mur
   if (G.heart && (G.heart.t -= dt) < 0) G.heart = null;
   if (t >= CINE_END) return cineEnd();
-  if (t < 5) { // le soir, devant chez elle : elle te demande de rester
-    put(player, h.x - sx * 3.5, h.y - sy * 3.5, Math.atan2(sy, sx)); put(gf, h.x + sx * 3.5, h.y + sy * 3.5, Math.atan2(-sy, -sx));
-    c.lamp = [h.x - ux * 14 + sx * 5, 22, h.y - uy * 14 + sy * 5, 60]; // lampadaire côté rue : éclaire leurs visages
-    const a = Math.atan2(-uy, -ux) + (t / 5 - .5) * 1.3; c.cam = [h.x + Math.cos(a) * 24, 11, h.y + Math.sin(a) * 24, h.x, 16, h.y];
-    if (t > 2.4 && !c.k1) { c.k1 = 1; G.heart = { x: h.x, y: h.y, t: 2 }; }
-  } else if (t < 8.5) { // main dans la main jusqu'à la porte
-    const k = Math.min(1, (t - 5) / 3), mx = h.x + (door.x - h.x) * k, my = h.y + (door.y - h.y) * k, f = Math.atan2(uy, ux), v = k < 1 ? 30 : 0;
-    put(player, mx - sx * 3.5, my - sy * 3.5, f, v); put(gf, mx + sx * 3.5, my + sy * 3.5, f, v);
-    c.cam = [h.x - ux * 30 + sx * 9, 15, h.y - uy * 30 + sy * 9, mx, 14, my];
-  } else if (t < 14) { // la nuit passe sur l'immeuble (ils sont à l'intérieur)
-    put(player, door.x + ux * 30, door.y + uy * 30, 0); put(gf, door.x + ux * 30 + sx * 6, door.y + uy * 30 + sy * 6, 0);
-    G.time = (c.t0 + ((480 - c.t0 + 1440) % 1440) * clamp((t - 9) / 4.6, 0, 1)) % 1440;
-    c.lamp = null;
+  if (t < 6) { // « un dernier verre ? » : lent travelling avant, elle se rapproche
+    const gap = 7 - 2.8 * clamp((t - 3.2) / 1.2, 0, 1);
+    put(player, h.x - sx * gap / 2, h.y - sy * gap / 2, Math.atan2(sy, sx)); put(gf, h.x + sx * gap / 2, h.y + sy * gap / 2, Math.atan2(-sy, -sx));
+    c.lamp = [h.x - ux * 14 + sx * 5, 22, h.y - uy * 14 + sy * 5, 60];
+    const d = 30 - 13 * t / 6; c.cam = [h.x - ux * d + sx * 5, 11 - t / 3, h.y - uy * d + sy * 5, h.x, 17, h.y];
+    if (t > 4.3 && !c.k1) { c.k1 = 1; G.heart = { x: h.x, y: h.y, t: 2 }; }
+  } else if (t < 10) { // elle t'entraîne vers sa porte (contre-plongée de côté)
+    const k = Math.min(1, (t - 6) / 3.2), m = at((c.wall = Math.hypot(door.x - h.x, door.y - h.y)) * (1 - k), 0), f = Math.atan2(uy, ux), v = k < 1 ? 28 : 0;
+    put(gf, m.x + ux * 2.5 + sx * 1.5, m.y + uy * 2.5 + sy * 1.5, f, v); put(player, m.x - ux * 2.5 - sx * 1.5, m.y - uy * 2.5 - sy * 1.5, f, v);
+    c.cam = [m.x + sx * 25 - ux * 9, 9, m.y + sy * 25 - uy * 9, m.x + ux * 2, 15, m.y + uy * 2];
+    if (t > 9.5 && !c.door) { c.door = 1; sfx('crash', .5); }
+  } else if (t < 15.5) { // derrière les stores : leurs silhouettes à contre-jour rose, puis la lumière s'éteint
+    const gap = 6 - 2.9 * clamp((t - 10.6) / 1.8, 0, 1), o = at(4, 0);
+    put(player, o.x - sx * gap / 2, o.y - sy * gap / 2, Math.atan2(sy, sx)); put(gf, o.x + sx * gap / 2, o.y + sy * gap / 2, Math.atan2(-sy, -sx));
+    const l = at(.6, 0); c.lamp = [l.x, 18, l.y, 110 * (1 - clamp((t - 14.2) / .8, 0, 1)), 0xff3f8e];
+    const e = at(26 - (t - 10) * .9, 0); c.cam = [e.x, 16.5, e.y, o.x, 17.5, o.y];
+  } else if (t < 19) { // la nuit passe sur l'immeuble (ils sont à l'intérieur)
+    const i = at(-30, 0); put(player, i.x, i.y, 0); put(gf, i.x + sx * 6, i.y + sy * 6, 0); c.lamp = null;
+    G.time = (c.t0 + ((480 - c.t0 + 1440) % 1440) * clamp((t - 15.8) / 2.9, 0, 1)) % 1440;
     c.cam = [door.x - ux * c.far + sx * 25, 20, door.y - uy * c.far + sy * 25, door.x, 38, door.y];
   } else { // le lendemain matin, sur le pas de la porte
     G.time = 480;
-    const g0 = { x: door.x - ux * 2 + sx * 3, y: door.y - uy * 2 + sy * 3 }, k = clamp((t - 15.9) / 2, 0, 1), px = door.x - ux * (6 + k * 16) - sx * 2, py = door.y - uy * (6 + k * 16) - sy * 2;
-    put(player, px, py, k > 0 ? Math.atan2(-uy, -ux) : face({ x: px, y: py }, g0), k > 0 && k < 1 ? 34 : 0); put(gf, g0.x, g0.y, face(g0, player));
-    if (t > 14.9 && !c.k2) { c.k2 = 1; G.heart = { x: (g0.x + px) / 2, y: (g0.y + py) / 2, t: 2 }; }
+    const g0 = at(2, 3), k = clamp((t - 22.3) / 1.8, 0, 1), p = at(6 + k * 16, -2);
+    put(player, p.x, p.y, k > 0 ? Math.atan2(-uy, -ux) : face(p, g0), k > 0 && k < 1 ? 34 : 0); put(gf, g0.x, g0.y, face(g0, player));
+    if (t > 20.4 && !c.k2) { c.k2 = 1; G.heart = { x: (g0.x + p.x) / 2, y: (g0.y + p.y) / 2, t: 2 }; }
     c.cam = [door.x - ux * 32 + sx * 15, 13, door.y - uy * 32 + sy * 15, door.x - ux * 7, 14, door.y - uy * 7];
   }
 }
 function cineEnd() {
-  const c = G.cine; G.cine = null; player.wp = c.wp;
+  const c = G.cine; G.cine = null; player.wp = c.wp; renderer.domElement.style.filter = '';
+  if (c.music) { const n = AC.currentTime; c.music.gain.cancelScheduledValues(n); c.music.gain.setValueAtTime(c.music.gain.value, n); c.music.gain.linearRampToValueAtTime(0, n + .5); setTimeout(() => c.music.disconnect(), 700); }
   player.x = c.h.x; player.y = c.h.y; player.vx = player.vy = 0; player.face = view3.yaw = Math.atan2(-c.uy, -c.ux);
   nightDone();
 }
+const CINE_SUBS = [[.7, 3, GF + ' : Tu montes boire un dernier verre ?'], [3.2, 5.8, GF + ' : … ou tu as peur de moi ?'], [6.6, 8.8, GF + ' : Viens…'],
+  [16, 18.5, '~ La nuit passe… ~'], [19.8, 21.8, GF + ' : Bonjour, toi… Bien dormi ?'], [21.9, 23.6, GF + " : Reviens ce soir. Je n'en ai pas fini avec toi."]];
 function drawCine() {
-  const t = G.cine.t, F = 'Rubik,sans-serif', bh = Math.round(H * .11), cut = [[0, 0, .8], [7.6, 1, .9], [8.5, 0, .8], [13.2, 1, .8], [14, 0, .8], [17.2, 1, .8]]; // [début, vers le noir ?, durée]
-  let fade = 0; for (const [a, out, d] of cut) if (t >= a && t < a + d) fade = out ? (t - a) / d : 1 - (t - a) / d;
+  const t = G.cine.t, F = 'Rubik,sans-serif', bh = Math.round(H * .11), cut = [[0, 0, .8], [9.2, 1, .8], [10, 0, .8], [15.5, 0, .8], [18.3, 1, .7], [19, 0, .8], [23.2, 1, .8]]; // [début, vers le noir ?, durée]
+  let fade = t >= 14.9 && t < 15.5 ? 1 : 0; for (const [a, out, d] of cut) if (t >= a && t < a + d) fade = out ? (t - a) / d : 1 - (t - a) / d;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (t < 15.5) { ctx.fillStyle = 'rgba(255,60,130,.09)'; ctx.fillRect(0, 0, W, H); } // teinte rosée
+  if (t >= 10 && t < 15.5) { // stores : les lames s'épaississent jusqu'au noir
+    const n = 13, sh = H / n, k = .32 + .68 * clamp((t - 13.6) / 1.2, 0, 1); ctx.fillStyle = 'rgba(12,4,10,.9)';
+    for (let i = 0; i < n; i++) ctx.fillRect(0, i * sh, W, sh * k);
+  }
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${clamp(fade, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
-  const night = t > 9.6 && t < 13, sub = t > .7 && t < 4.7 ? GF + ' : Il est tard… Tu restes avec moi ce soir ?' : night ? 'La nuit passe…' : t > 14.7 && t < 17.2 ? GF + " : Bonjour, toi. Je t'ai fait un café… Reviens-moi vite." : '';
-  if (sub) txt(sub, W / 2, H - bh / 2 + 7, `${night ? 'italic ' : ''}500 ${clamp(W / 52, 16, 22)}px ${F}`, '#fff', 'center');
+  const s = CINE_SUBS.find(([a, b]) => t > a && t < b);
+  if (s) txt(s[2], W / 2, H - bh / 2 + 7, `${s[2][0] === '~' ? 'italic ' : ''}500 ${clamp(W / 52, 16, 22)}px ${F}`, '#fff', 'center');
   txt('[Espace] passer', W - 20, bh / 2 + 5, `500 13px ${F}`, 'rgba(255,255,255,.45)', 'right');
 }

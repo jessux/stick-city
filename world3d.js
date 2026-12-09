@@ -521,7 +521,7 @@ function render3D() {
     if (k.hidden > 0 || Math.abs(k.x - player.x) > 900 || Math.abs(k.y - player.y) > 900) continue;
     obj3(k, () => lootSprite(k), lootKey(k)).position.set(k.x, 12 + Math.sin(t * 3 + k.x) * 2, k.y);
   }
-  const L = G.cine && G.cine.lamp; R3.porch.intensity = L ? L[3] : 0; if (L) R3.porch.position.set(L[0], L[1], L[2]);
+  const L = G.cine && G.cine.lamp; R3.porch.intensity = L ? L[3] : 0; if (L) { R3.porch.position.set(L[0], L[1], L[2]); R3.porch.color.set(L[4] || 0xffc27a); }
   if (G.heart) { const s = obj3(G.heart, heartSprite, 'hrt'); s.position.set(G.heart.x, 27 + (2 - G.heart.t) * 6, G.heart.y); s.material.opacity = Math.min(1, G.heart.t); }
   for (const gr of grenades) { const m = obj3(gr, () => new THREE.Mesh(GEO.head, lam('#2b3a1f')), 'g'); m.scale.setScalar(.7); m.position.set(gr.x, 3 + Math.max(0, Math.sin((1.6 - gr.fuse) / .9 * Math.PI)) * 22, gr.y); }
   const ms = G.mission ? G.mission.markers().filter(Boolean) : [];
