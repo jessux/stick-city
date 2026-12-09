@@ -276,9 +276,9 @@ function drawHUD() {
   txt(`${w.name}${w.melee ? '' : '   ' + (am === Infinity ? '∞' : am)}`, R, 160, `500 17px ${F}`, '#fff', 'right');
   if (player.car) {
     const c = player.car;
-    const sy = TOUCH ? 196 : H - 44;
-    txt(`${Math.round(carSpeed(c) * .36)} km/h`, R, sy, `800 26px ${F}`, '#fff', 'right');
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(R - 140, sy + 12, 140, 8); ctx.fillStyle = c.hp < c.maxHp * .3 ? '#ff4d5e' : '#ffc93c'; ctx.fillRect(R - 140, sy + 12, 140 * clamp(c.hp / c.maxHp, 0, 1), 8);
+    const sy = TOUCH ? 222 : H - 44, sx = TOUCH ? 158 : R; // sur tactile : à gauche, loin des boutons
+    txt(`${Math.round(carSpeed(c) * .36)} km/h`, sx, sy, `800 26px ${F}`, '#fff', 'right');
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(sx - 140, sy + 12, 140, 8); ctx.fillStyle = c.hp < c.maxHp * .3 ? '#ff4d5e' : '#ffc93c'; ctx.fillRect(sx - 140, sy + 12, 140 * clamp(c.hp / c.maxHp, 0, 1), 8);
   }
   if (G.mission) {
     const m = G.mission;
@@ -296,7 +296,7 @@ function drawHUD() {
     if (G.toastB) txt(G.toastB, W / 2, H * .3 + 36, `500 20px ${F}`, '#fff', 'center');
     ctx.globalAlpha = 1;
   }
-  if (G.zoneT > 0) { ctx.globalAlpha = Math.min(1, G.zoneT); txt(G.zone, R, TOUCH ? 250 : H - (player.car ? 84 : 26), `italic 800 26px ${F}`, '#fff', 'right'); ctx.globalAlpha = 1; }
+  if (G.zoneT > 0) { ctx.globalAlpha = Math.min(1, G.zoneT); if (TOUCH) txt(G.zone, W / 2, 118, `italic 800 20px ${F}`, '#fff', 'center'); else txt(G.zone, R, H - (player.car ? 84 : 26), `italic 800 26px ${F}`, '#fff', 'right'); ctx.globalAlpha = 1; }
   drawMinimap();
   if (G.dead > 0) { ctx.fillStyle = `rgba(${G.busted ? '20,30,80' : '80,0,10'},.45)`; ctx.fillRect(0, 0, W, H); txt(G.deadMsg, W / 2, H / 2, `800 ${clamp(W / 9, 50, 110)}px ${F}`, G.busted ? '#4fa3ff' : '#ff4d5e', 'center'); }
   if (G.map) drawBigMap();
