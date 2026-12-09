@@ -38,6 +38,7 @@ function init3D() {
   sun = new THREE.DirectionalLight(0xfff1d6, 3); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
   Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 10, far: 2600 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .6;
   moon = new THREE.DirectionalLight(0x8fa8ff, 0); scene.add(sun, sun.target, moon, moon.target);
+  R3.porch = new THREE.PointLight(0xffc27a, 0, 160, 1); scene.add(R3.porch); // lampe de la porte d'Inès (cinématique) ; toujours là pour ne pas recompiler les shaders
   // ciel physique (diffusion de l'atmosphère) + brume de l'horizon raccordée au brouillard
   sky = new THREE.Sky(); sky.scale.setScalar(2000); scene.add(sky);
   Object.assign(sky.material.uniforms, { fogC: { value: new THREE.Color() } });
@@ -250,7 +251,7 @@ function loadHumans() { // ponytail: modèles de démo de Three.js (homme Ready 
     const tripo = (f, key, h, b = '') => new THREE.FBXLoader().load(b + 'models/' + f + '.fbx', fbx => {
       const tx = s => new THREE.TextureLoader().load(b + 'models/' + f + '_' + s + '.jpg');
       const mat = new THREE.MeshStandardMaterial({ map: srgb(tx('base')), normalMap: tx('nor'), roughnessMap: tx('rough'), metalness: 0 });
-      fbx.traverse(o => { if (o.isMesh) o.material = mat; });
+      fbx.traverse(o => { if (o.isMesh) { o.material = mat; if (key === 'hero') HUM.heroSrc = { mesh: o, mat }; } });
       HUM.models[key] = prep({ scene: fbx }, h);
     }, undefined, e => b ? console.warn(f + ' 3D indisponible', e) : tripo(f, key, h, 'https://cdn.jsdelivr.net/gh/jessux/stick-city@main/'));
     tripo('hero', 'hero', 25); tripo('ines', 'gf', 23.5);
@@ -293,13 +294,15 @@ function makeHuman(p) {
     else if (/Outfit_Bottom/.test(n)) { o.material = o.material.clone(); o.material.color.set(isCop(p) ? '#1d2433' : PANTS[Math.floor(lk * 97) % PANTS.length]); }
     else if (/Headwear/.test(n)) o.visible = p !== player && !isCop(p) && lk * 7 % 1 < .3;
   });
+  const tint = humanKind(p) === 'hero' && heroMat(p.col); if (tint) inner.traverse(o => { if (o.isMesh) o.material = tint; }); // boutique de fringues : couleur du blouson
   const mixer = new THREE.AnimationMixer(inner), act = {};
   for (const k of ['idle', 'walk', 'run']) if (H.clips[k]) { act[k] = mixer.clipAction(H.clips[k]); act[k].play(); act[k].setEffectiveWeight(k === 'idle' ? 1 : 0); }
   const bones = {}; inner.traverse(o => { if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o; });
   const hold = new THREE.Group(), held = new THREE.Group(); g.add(hold); // armes à feu : posées dans le repère du personnage ; batte, grenade : dans la main
   if (bones.RightHand) { bones.RightHand.add(held); inner.updateMatrixWorld(true); bones.RightHand.getWorldScale(_S); held.scale.setScalar(1 / _S.x); }
   const skin = [], eyes = []; inner.traverse(o => { if (o.isSkinnedMesh) { if (/Teeth/.test(o.name)) o.visible = false; else (/Eye/.test(o.name) ? eyes : skin).push(o); } });
-  g.userData = { mixer, act, bones, piv, hold, held, wp: -1, skin, eyes, w: { idle: 1, walk: 0, run: 0 } };
+  const hat = p === player && p.hat ? hat3(p.hat) : null; if (hat) g.add(hat);
+  g.userData = { mixer, act, bones, piv, hold, held, hat, wp: -1, skin, eyes, w: { idle: 1, walk: 0, run: 0 } };
   return g;
 }
 function pointBone(b, x, y, z) { if (!b) return; b.parent.getWorldQuaternion(_q1); _q2.setFromUnitVectors(UPV, _d.set(x, y, z).normalize()); b.quaternion.copy(_q1.invert().multiply(_q2)); b.updateMatrixWorld(true); }
@@ -317,9 +320,10 @@ function poseHuman(g, p, dt) {
   // on ne vise qu'en attaque (le flic qui veut juste t'arrêter garde son arme au holster) ; le héros vise au clic droit ou en tirant, sinon arme baissée
   const aim = gun && (p === player ? view3.aim || mouse.down || p.cool > -.6 : p.state === 'attack' && !(p.type === 'cop' && p.target === player && G.stars() < 2));
   if (u.wp !== p.wp) { u.wp = p.wp; u.hold.clear(); u.held.clear(); const m = weapon3(p.wp); if (m) (gun ? u.hold : u.held).add(m); }
-  u.held.visible = !down; u.hold.visible = !down && (aim || p === player);
+  u.held.visible = !down; u.hold.visible = !down && (aim || p === player); if (u.hat) u.hat.visible = !down;
   if (down) return;
   g.updateMatrixWorld(true);
+  if (u.hat) { (u.bones.HeadTop_End || u.bones.Head).getWorldPosition(_d); g.worldToLocal(_d); u.hat.position.copy(_d); if (!u.bones.HeadTop_End) u.hat.position.y += 3; }
   const fx = Math.cos(p.face || 0), fz = Math.sin(p.face || 0), B = u.bones; // droite du personnage : (-fz, 0, fx)
   if (p.hands > 0) { pointBone(B.RightArm, -fz * .3, 1, fx * .3); pointBone(B.LeftArm, fz * .3, 1, -fx * .3); B.RightForeArm && B.RightForeArm.quaternion.identity(); B.LeftForeArm && B.LeftForeArm.quaternion.identity(); u.hold.visible = u.held.visible = false; return; }
   if (aim || p.punch > 0) { pointBone(B.RightArm, fx, p.punch > 0 ? .1 : -.04, fz); if (B.RightForeArm) B.RightForeArm.quaternion.identity(); if (B.RightHand) B.RightHand.quaternion.identity(); }
@@ -331,6 +335,49 @@ function heartSprite() {
   const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
   x.fillStyle = '#ff2f6d'; x.beginPath(); x.moveTo(32, 56); x.bezierCurveTo(-8, 28, 14, -2, 32, 18); x.bezierCurveTo(50, -2, 72, 28, 32, 56); x.fill();
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: srgb(new THREE.CanvasTexture(c)), transparent: true, depthWrite: false })); s.scale.setScalar(6); return s;
+}
+// ---------- boutique de fringues : blouson du héros recoloré, chapeaux en 3D ----------
+// masque du blouson : pixels rouges des triangles entre les hanches et le cou (ni la bouche, ni les baskets)
+function jacketMask(S) {
+  const img = S.mat.map.image, W = img.width, H = img.height, uv = document.createElement('canvas'); uv.width = W; uv.height = H;
+  const x = uv.getContext('2d'), geo = S.mesh.geometry, P = geo.attributes.position, U = geo.attributes.uv, I = geo.index, n = I ? I.count : P.count, v = new THREE.Vector3();
+  S.mesh.updateMatrixWorld(true); let y0 = Infinity, y1 = -Infinity; const ys = new Float32Array(P.count);
+  for (let i = 0; i < P.count; i++) { ys[i] = v.fromBufferAttribute(P, i).applyMatrix4(S.mesh.matrixWorld).y; y0 = Math.min(y0, ys[i]); y1 = Math.max(y1, ys[i]); }
+  x.fillStyle = '#fff';
+  for (let t = 0; t < n; t += 3) {
+    const a = I ? I.getX(t) : t, b = I ? I.getX(t + 1) : t + 1, c = I ? I.getX(t + 2) : t + 2, h = ((ys[a] + ys[b] + ys[c]) / 3 - y0) / (y1 - y0);
+    if (h < .4 || h > .86) continue;
+    x.beginPath(); for (const k of [a, b, c]) x.lineTo(U.getX(k) * W, (1 - U.getY(k)) * H); x.closePath(); x.fill(); x.stroke();
+  }
+  const m = x.getImageData(0, 0, W, H).data; x.drawImage(img, 0, 0); const d = x.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H); let ls = 0, ln = 0;
+  for (let i = 0, j = 0; j < out.length; i += 4, j++) {
+    if (!m[i]) continue; const r = d[i], mx = Math.max(d[i + 1], d[i + 2], 1), k = clamp((r / mx - 1.8) / .8, 0, 1) * (r > 35);
+    if (k > 0) { out[j] = k * 255; ls += .3 * r + .59 * d[i + 1] + .11 * d[i + 2]; ln++; }
+  }
+  S.lum = ls / Math.max(1, ln); return out;
+}
+function heroMat(col) {
+  const S = HUM.heroSrc, img = S && S.mat.map.image; if (!img || !img.width || col === '#ffffff') return null; // blanc = blouson d'origine
+  const C = HUM.heroMats || (HUM.heroMats = {}); if (C[col]) return C[col];
+  const m = S.mask || (S.mask = jacketMask(S)), cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const x = cv.getContext('2d'); x.drawImage(img, 0, 0); const D = x.getImageData(0, 0, cv.width, cv.height), d = D.data;
+  const tr = parseInt(col.slice(1, 3), 16), tg = parseInt(col.slice(3, 5), 16), tb = parseInt(col.slice(5, 7), 16);
+  for (let i = 0, j = 0; j < m.length; i += 4, j++) if (m[j]) {
+    const k = m[j] / 255, l = (.3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]) / S.lum * (tr + tg + tb < 150 ? .9 : 1.1);
+    d[i] += (Math.min(255, tr * l + 18 * l) - d[i]) * k; d[i + 1] += (Math.min(255, tg * l + 18 * l) - d[i + 1]) * k; d[i + 2] += (Math.min(255, tb * l + 18 * l) - d[i + 2]) * k;
+  }
+  x.putImageData(D, 0, 0); const mat = S.mat.clone(); mat.map = srgb(new THREE.CanvasTexture(cv)); return C[col] = mat;
+}
+function hat3(h) { // origine = sommet du crâne, x vers l'avant
+  const g = new THREE.Group(), M = (c, m = 0, r = .7) => new THREE.MeshStandardMaterial({ color: c, metalness: m, roughness: r });
+  const add = (geo, mat, x, y, z = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  if (h === 'cap') { const m = M('#1c3a8a'); add(new THREE.SphereGeometry(2.05, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), m, 0, -1.1).scale.y = .8; add(new THREE.BoxGeometry(2.6, .2, 3.3), m, 2.2, -1.05); }
+  if (h === 'cowboy') { const m = M('#8a5a2b'); add(new THREE.CylinderGeometry(4.3, 4.3, .25, 28), m, 0, -.75); add(new THREE.CylinderGeometry(1.75, 2.15, 2.4, 18), m, 0, .35); }
+  if (h === 'top') { const m = M('#141414', .1, .45); add(new THREE.CylinderGeometry(3.1, 3.1, .25, 28), m, 0, -.6); add(new THREE.CylinderGeometry(1.9, 1.9, 4.4, 22), m, 0, 1.5); add(new THREE.CylinderGeometry(1.93, 1.93, .6, 22), M('#7a1020'), 0, -.15); }
+  if (h === 'band') { const m = M('#d02040', 0, .8); add(new THREE.CylinderGeometry(2.2, 2.2, 1, 24, 1, true), m, 0, -1.15).material.side = THREE.DoubleSide; add(new THREE.BoxGeometry(.6, .9, .6), m, -2.2, -1.15); }
+  if (h === 'crown') { const m = M('#ffd23c', .9, .25); add(new THREE.CylinderGeometry(2, 2.05, 1.3, 16, 1, true), m, 0, -.5).material.side = THREE.DoubleSide; for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; add(new THREE.ConeGeometry(.38, 1.1, 8), m, Math.cos(a) * 1.95, .65, Math.sin(a) * 1.95); } add(new THREE.SphereGeometry(.32, 10, 8), M('#d0103a', .3, .2), 2.05, -.5); }
+  const dy = { cowboy: -.5, top: -.5, crown: -.3 }[h] || 0; for (const o of g.children) o.position.y += dy; // posé sur le front, pas sur le sommet
+  g.scale.setScalar(.72); return g; // ponytail: tailles réglées sur la tête du héros Tripo (≈ 2,5 unités de large)
 }
 const W3 = {};
 function weapon3(wp) {
@@ -361,7 +408,7 @@ function weapon3(wp) {
   }
   return W3[wp] && W3[wp].clone();
 }
-function drawPed(p, dt) { if (HUM.ok) poseHuman(obj3(p, makeHuman, humanKind(p) + p.col), p, dt); else poseStick(obj3(p, makeStick, p.col + p.hat), p); }
+function drawPed(p, dt) { if (HUM.ok) poseHuman(obj3(p, makeHuman, humanKind(p) + p.col + (p === player ? p.hat : '')), p, dt); else poseStick(obj3(p, makeStick, p.col + p.hat), p); }
 
 function makeCar3(c) {
   const g = new THREE.Group(), L = c.m.len, w = c.m.wid, dead = c.dead, body = dead ? lam('#232323') : phong(c.col), glass = dead ? lam('#111') : phong('#1a2633');
@@ -414,6 +461,7 @@ function aim3(from) {
 }
 function look3(dx, dy) { view3.yaw += dx * .0025; view3.pitch = clamp(view3.pitch + dy * .002, -.15, 1.2); view3.idle = 0; }
 function updateCam3(dt) {
+  if (G.cine) { const k = G.cine.cam; if (k) { cam3.position.set(k[0], k[1], k[2]); cam3.lookAt(k[3], k[4], k[5]); } if (cam3.fov !== 50) { cam3.fov = 50; cam3.updateProjectionMatrix(); } return; }
   const c = player.car, t = c || player;
   view3.idle += dt;
   if (c && view3.idle > 1.2 && carSpeed(c) > 40) { const fwd = Math.atan2(c.vy, c.vx), back = (c.vx * Math.cos(c.a) + c.vy * Math.sin(c.a)) < 0; view3.yaw += angDiff(back ? c.a : fwd, view3.yaw) * Math.min(1, dt * 3); }
@@ -473,6 +521,7 @@ function render3D() {
     if (k.hidden > 0 || Math.abs(k.x - player.x) > 900 || Math.abs(k.y - player.y) > 900) continue;
     obj3(k, () => lootSprite(k), lootKey(k)).position.set(k.x, 12 + Math.sin(t * 3 + k.x) * 2, k.y);
   }
+  const L = G.cine && G.cine.lamp; R3.porch.intensity = L ? L[3] : 0; if (L) R3.porch.position.set(L[0], L[1], L[2]);
   if (G.heart) { const s = obj3(G.heart, heartSprite, 'hrt'); s.position.set(G.heart.x, 27 + (2 - G.heart.t) * 6, G.heart.y); s.material.opacity = Math.min(1, G.heart.t); }
   for (const gr of grenades) { const m = obj3(gr, () => new THREE.Mesh(GEO.head, lam('#2b3a1f')), 'g'); m.scale.setScalar(.7); m.position.set(gr.x, 3 + Math.max(0, Math.sin((1.6 - gr.fuse) / .9 * Math.PI)) * 22, gr.y); }
   const ms = G.mission ? G.mission.markers().filter(Boolean) : [];

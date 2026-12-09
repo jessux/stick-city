@@ -383,8 +383,9 @@ function frame(now) {
       for (let i = 0; i < 9; i++) if (pressed.has('Digit' + (i + 1)) && bs[i] && !bs[i].disabled) bs[i].click();
       if (pressed.has('Escape')) closeMenu();
     } else {
-      if (pressed.has('KeyP')) G.paused = !G.paused;
-      if (pressed.has('Escape')) G.paused = R3.on ? true : !G.paused;
+      if (G.cine) { if (['Escape', 'Space', 'Enter', 'KeyE'].some(k => pressed.has(k)) || mouse.clicked) G.cine.t = Math.max(G.cine.t, CINE_END); } // passer la cinématique
+      else if (pressed.has('KeyP')) G.paused = !G.paused;
+      if (pressed.has('Escape') && !G.cine) G.paused = R3.on ? true : !G.paused;
       if (pressed.has('KeyV') && typeof THREE !== 'undefined') {
         R3.on = !R3.on;
         if (renderer) renderer.domElement.style.display = R3.on ? '' : 'none';
@@ -395,7 +396,8 @@ function frame(now) {
       if (pressed.has('KeyM')) G.map = !G.map;
       if (pressed.has('KeyN')) { muted = !muted; note(muted ? 'Son coupé' : 'Son activé'); }
     }
-    if (!G.paused && !G.menu && !G.map) update(dt);
+    if (G.cine && !G.menu) updateCine(dt);
+    else if (!G.paused && !G.menu && !G.map) update(dt);
     render();
   }
   pressed.clear(); mouse.clicked = false;

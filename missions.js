@@ -454,7 +454,7 @@ function gfMenu() {
     gf ? { label: 'La raccompagner', fn: () => { love(4, 'Belle soirée'); gfEndDate(); } } : { label: 'Sortir avec elle', fn: () => startDate() },
     { label: 'Lui offrir des fleurs', right: fmt(100), disabled: G.money < 100 || g.giftT > 0, fn: buy(100, () => { g.giftT = 240; love(6, 'Elle adore les fleurs'); }, gfMenu) },
     { label: 'Lui offrir un bijou', right: fmt(1500), disabled: G.money < 1500 || g.giftT > 0, fn: buy(1500, () => { g.giftT = 240; love(15, 'Elle ne le quitte plus'); }, gfMenu) },
-    { label: 'Passer la nuit chez elle', right: g.love < 50 ? '♥ 50 %' : night ? '' : 'le soir', disabled: g.love < 50 || !night, fn: () => { gfEndDate(); G.time = 8 * 60; player.hp = 100; love(5, 'Une nuit ensemble'); toast('LE LENDEMAIN MATIN', GF + ' te prépare un café'); save(); } },
+    { label: 'Passer la nuit chez elle', right: g.love < 50 ? '♥ 50 %' : night ? '' : 'le soir', disabled: g.love < 50 || !night, fn: nightCine },
     g.love >= 30 && { label: 'Sauvegarder (elle t\'a donné une clé)', fn: () => { save(); note('Partie sauvegardée'); } },
   ].filter(Boolean));
 }
@@ -492,4 +492,61 @@ function updateGf(dt) {
     if (G.stars()) { if ((gf.fear = (gf.fear || 0) + dt) > 10) { gf.fear = 0; love(-2, GF + ' a peur des flics'); } }
     else if (carSpeed(c) > 60 && (gf.ride = (gf.ride || 0) + dt) > 30) { gf.ride = 0; love(1, 'Balade en voiture avec ' + GF); }
   }
+}
+
+// ---------- cinématique : la nuit chez Inès (pudique : on coupe à la porte, la nuit passe sur l'immeuble) ----------
+const CINE_END = 18;
+function nightDone() { gfEndDate(); G.time = 8 * 60; player.hp = 100; love(5, 'Une nuit ensemble'); toast('LE LENDEMAIN MATIN', GF + " t'a préparé un café"); save(); }
+function nightCine() {
+  const h = nearestPOI('gf'); let dir = null, wall = 99;
+  for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; for (let l = 4; l < 70; l += 2) if (solidAt(h.x + Math.cos(a) * l, h.y + Math.sin(a) * l)) { if (l < wall) { wall = l; dir = a; } break; } }
+  if (!R3.on || dir === null) return nightDone(); // vue du dessus : pas de cinématique
+  if (!gf) startDate();
+  const ux = Math.cos(dir), uy = Math.sin(dir), door = { x: h.x + ux * (wall - 3), y: h.y + uy * (wall - 3) }; // u : vers l'immeuble
+  let far = 40; for (let l = 40; l <= 140; l += 5) { if (solidAt(door.x - ux * l, door.y - uy * l)) break; far = l - 6; }
+  peds = peds.filter(p => p === gf || p.persist || dist(p, h) > 90);
+  G.cine = { t: 0, h, door, ux, uy, sx: -uy, sy: ux, far, t0: G.time, wp: player.wp, cam: null, lamp: null };
+  player.wp = 0; mouse.down = false; view3.aim = false; G.notes.length = 0;
+}
+function updateCine(dt) {
+  const c = G.cine, t = (c.t += dt), { h, door, ux, uy, sx, sy } = c, face = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+  const put = (p, x, y, f, v = 0) => { p.x = x; p.y = y; p.face = f; p.vx = Math.cos(f) * v; p.vy = Math.sin(f) * v; };
+  if (G.heart && (G.heart.t -= dt) < 0) G.heart = null;
+  if (t >= CINE_END) return cineEnd();
+  if (t < 5) { // le soir, devant chez elle : elle te demande de rester
+    put(player, h.x - sx * 3.5, h.y - sy * 3.5, Math.atan2(sy, sx)); put(gf, h.x + sx * 3.5, h.y + sy * 3.5, Math.atan2(-sy, -sx));
+    c.lamp = [h.x - ux * 14 + sx * 5, 22, h.y - uy * 14 + sy * 5, 60]; // lampadaire côté rue : éclaire leurs visages
+    const a = Math.atan2(-uy, -ux) + (t / 5 - .5) * 1.3; c.cam = [h.x + Math.cos(a) * 24, 11, h.y + Math.sin(a) * 24, h.x, 16, h.y];
+    if (t > 2.4 && !c.k1) { c.k1 = 1; G.heart = { x: h.x, y: h.y, t: 2 }; }
+  } else if (t < 8.5) { // main dans la main jusqu'à la porte
+    const k = Math.min(1, (t - 5) / 3), mx = h.x + (door.x - h.x) * k, my = h.y + (door.y - h.y) * k, f = Math.atan2(uy, ux), v = k < 1 ? 30 : 0;
+    put(player, mx - sx * 3.5, my - sy * 3.5, f, v); put(gf, mx + sx * 3.5, my + sy * 3.5, f, v);
+    c.cam = [h.x - ux * 30 + sx * 9, 15, h.y - uy * 30 + sy * 9, mx, 14, my];
+  } else if (t < 14) { // la nuit passe sur l'immeuble (ils sont à l'intérieur)
+    put(player, door.x + ux * 30, door.y + uy * 30, 0); put(gf, door.x + ux * 30 + sx * 6, door.y + uy * 30 + sy * 6, 0);
+    G.time = (c.t0 + ((480 - c.t0 + 1440) % 1440) * clamp((t - 9) / 4.6, 0, 1)) % 1440;
+    c.lamp = null;
+    c.cam = [door.x - ux * c.far + sx * 25, 20, door.y - uy * c.far + sy * 25, door.x, 38, door.y];
+  } else { // le lendemain matin, sur le pas de la porte
+    G.time = 480;
+    const g0 = { x: door.x - ux * 2 + sx * 3, y: door.y - uy * 2 + sy * 3 }, k = clamp((t - 15.9) / 2, 0, 1), px = door.x - ux * (6 + k * 16) - sx * 2, py = door.y - uy * (6 + k * 16) - sy * 2;
+    put(player, px, py, k > 0 ? Math.atan2(-uy, -ux) : face({ x: px, y: py }, g0), k > 0 && k < 1 ? 34 : 0); put(gf, g0.x, g0.y, face(g0, player));
+    if (t > 14.9 && !c.k2) { c.k2 = 1; G.heart = { x: (g0.x + px) / 2, y: (g0.y + py) / 2, t: 2 }; }
+    c.cam = [door.x - ux * 32 + sx * 15, 13, door.y - uy * 32 + sy * 15, door.x - ux * 7, 14, door.y - uy * 7];
+  }
+}
+function cineEnd() {
+  const c = G.cine; G.cine = null; player.wp = c.wp;
+  player.x = c.h.x; player.y = c.h.y; player.vx = player.vy = 0; player.face = view3.yaw = Math.atan2(-c.uy, -c.ux);
+  nightDone();
+}
+function drawCine() {
+  const t = G.cine.t, F = 'Rubik,sans-serif', bh = Math.round(H * .11), cut = [[0, 0, .8], [7.6, 1, .9], [8.5, 0, .8], [13.2, 1, .8], [14, 0, .8], [17.2, 1, .8]]; // [début, vers le noir ?, durée]
+  let fade = 0; for (const [a, out, d] of cut) if (t >= a && t < a + d) fade = out ? (t - a) / d : 1 - (t - a) / d;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${clamp(fade, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
+  const night = t > 9.6 && t < 13, sub = t > .7 && t < 4.7 ? GF + ' : Il est tard… Tu restes avec moi ce soir ?' : night ? 'La nuit passe…' : t > 14.7 && t < 17.2 ? GF + " : Bonjour, toi. Je t'ai fait un café… Reviens-moi vite." : '';
+  if (sub) txt(sub, W / 2, H - bh / 2 + 7, `${night ? 'italic ' : ''}500 ${clamp(W / 52, 16, 22)}px ${F}`, '#fff', 'center');
+  txt('[Espace] passer', W - 20, bh / 2 + 5, `500 13px ${F}`, 'rgba(255,255,255,.45)', 'right');
 }

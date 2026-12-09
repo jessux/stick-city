@@ -353,7 +353,7 @@ function render() {
     render3D();
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
     if (G.rain) { ctx.strokeStyle = 'rgba(180,200,255,.35)'; ctx.lineWidth = 1; ctx.beginPath(); for (let i = 0; i < 160; i++) { const x = Math.random() * W, y = Math.random() * H; ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 14); } ctx.stroke(); }
-    drawHUD3(); drawHUD(); return;
+    if (G.cine) drawCine(); else { drawHUD3(); drawHUD(); } return;
   }
   const sx = rand(-shake, shake), sy = rand(-shake, shake);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#2a6fa8'; ctx.fillRect(0, 0, W, H);
