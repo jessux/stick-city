@@ -451,10 +451,16 @@ function gfEndDate(keep) { // keep : elle reste dans la rue (blessée, en fuite)
 function gfMenu() {
   const g = G.gf, h = Math.floor(G.time / 60), night = h >= 20 || h < 6;
   if (!g.met) return openMenu(GF, GF + " : C'est toi, le nouveau dont tout le quartier parle ? Tu n'as pas l'air si terrible… Tu m'invites à sortir ?", [
+function gfWalkHome() { // plus la sortie a duré, plus elle est contente ; un aller-retour express ne rapporte rien
+  const d = gf.dateT || 0, n = d < 40 ? 0 : clamp(Math.round(d / 30), 3, 10);
+  if (n) { love(n, 'Tu as raccompagné ' + GF); toast('BELLE SOIRÉE', '♥ +' + n); G.heart = { x: gf.x, y: gf.y, t: 2 }; sfx('pick'); }
+  else note(GF + ' : Déjà ? On vient à peine de sortir…');
+  gfEndDate();
+}
     { label: 'Lui proposer un rendez-vous', fn: () => { g.met = true; g.love = 15; startDate(); } }]);
   const say = GF + (g.love < 30 ? ' : Alors, tu m\'emmènes où ce soir ?' : g.love < 60 ? ' : Je pensais justement à toi…' : ' : Te voilà enfin, mon cœur.');
   openMenu(`${GF}  ♥ ${Math.round(g.love)} %`, say, [
-    gf ? { label: 'La raccompagner', fn: () => { love(4, 'Belle soirée'); gfEndDate(); } } : { label: 'Sortir avec elle', fn: () => startDate() },
+    gf ? { label: 'La raccompagner', fn: gfWalkHome } : { label: 'Sortir avec elle', fn: () => startDate() },
     { label: 'Lui offrir des fleurs', right: fmt(100), disabled: G.money < 100 || g.giftT > 0, fn: buy(100, () => { g.giftT = 240; love(6, 'Elle adore les fleurs'); }, gfMenu) },
     { label: 'Lui offrir un bijou', right: fmt(1500), disabled: G.money < 1500 || g.giftT > 0, fn: buy(1500, () => { g.giftT = 240; love(15, 'Elle ne le quitte plus'); }, gfMenu) },
     { label: 'Passer la nuit chez elle', right: g.love < 50 ? '♥ 50 %' : night ? '' : 'le soir', disabled: g.love < 50 || !night, fn: nightCine },
@@ -486,7 +492,10 @@ function updateGf(dt) {
     else if (g.miss > 720 && !g.called) { g.called = true; note(GF + ' : Tu me manques… On sort ce soir ? (♥ sur la carte)'); }
     return;
   }
-  g.miss = 0; g.called = false;
+  g.miss = 0; g.called = false; gf.dateT = (gf.dateT || 0) + dt;
+  const home = nearestPOI('gf');
+  if (dist(gf, home) > 300) gf.away = true; // ramenée à sa porte après une vraie sortie : fin du rendez-vous automatique
+  else if (gf.away && !gf.car && !player.car && dist(gf, home) < 50) return gfWalkHome();
   if (gf.state === 'wander') gf.state = 'follow'; // après une frayeur, elle revient vers toi
   const c = player.car;
   if (gf.car && gf.car !== c) { const o = gf.car; gf.car = null; gf.x = o.x + Math.sin(o.a) * (o.m.wid / 2 + 12); gf.y = o.y - Math.cos(o.a) * (o.m.wid / 2 + 12); } // elle descend avec toi
