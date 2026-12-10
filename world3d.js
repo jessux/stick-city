@@ -38,7 +38,7 @@ function init3D() {
   sun = new THREE.DirectionalLight(0xfff1d6, 3); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
   Object.assign(sun.shadow.camera, { left: -420, right: 420, top: 420, bottom: -420, near: 10, far: 2600 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .6;
   moon = new THREE.DirectionalLight(0x8fa8ff, 0); scene.add(sun, sun.target, moon, moon.target);
-  R3.porch = new THREE.PointLight(0xffc27a, 0, 160, 1); scene.add(R3.porch); // lampe de la porte d'Inès (cinématique) ; toujours là pour ne pas recompiler les shaders
+  R3.porch = new THREE.PointLight(0xffc27a, 0, 160, 1); scene.add(R3.porch); // lampe de la porte de Sandra (cinématique) ; toujours là pour ne pas recompiler les shaders
   // ciel physique (diffusion de l'atmosphère) + brume de l'horizon raccordée au brouillard
   sky = new THREE.Sky(); sky.scale.setScalar(2000); scene.add(sky);
   Object.assign(sky.material.uniforms, { fogC: { value: new THREE.Color() } });

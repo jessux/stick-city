@@ -4,7 +4,7 @@ const G = {
   money: 500, heat: 0, lostT: 0, seen: false, seenT: 0, dispT: 0, time: 9 * 60, done: 0, pk: [], style: { col: '#ffffff', hat: null },
   mission: null, pending: null, hold: { t: null, time: 0 }, story: 0, fight: 0, evT: 90, paused: false, map: false, menu: false, started: false, dead: 0, deadMsg: '', bustT: 0,
   zone: '', zoneT: 0, flash: null, toastT: 0, toastA: '', toastB: '', notes: [], prompt: '', sprayCD: 0, popT: 0, flowT: 0, sirenT: 0,
-  stats: { kills: 0, cops: 0, cars: 0, missions: 0 }, seed: 0, god: false, rain: 0, rainT: 200, gps: null, gf: { met: false, love: 0, miss: 0, giftT: 0, kissT: 0, scareT: 0 },
+  stats: { kills: 0, cops: 0, cars: 0, missions: 0 }, seed: 0, god: false, rain: 0, rainT: 200, gps: null, apts: [], gf: { met: false, love: 0, miss: 0, giftT: 0, kissT: 0, scareT: 0 },
   stars() { let s = 0; for (let i = 1; i <= 5; i++) if (this.heat >= HEAT[i]) s = i; return s; },
 };
 const toast = (a, b = '') => { G.toastA = a; G.toastB = b; G.toastT = 3; };
@@ -82,7 +82,7 @@ function respawn() {
   Object.assign(player, { x: at.x, y: at.y + 10, dead: false, hp: 100, armor: 0, vx: 0, vy: 0, stun: 0 });
   if (gf) gfEndDate();
   if (busted) {
-    const fine = Math.min(G.money, 100 + s * 300), bail = G.gf.love >= 60; G.money -= fine; // à 60 % d'amour, Inès paie la caution : tu gardes tes armes
+    const fine = Math.min(G.money, 100 + s * 300), bail = G.gf.love >= 60; G.money -= fine; // à 60 % d'amour, Sandra paie la caution : tu gardes tes armes
     if (!bail) { player.ammo = player.ammo.map((a, i) => i === 0 ? Infinity : i === 1 ? a : 0); player.wp = 0; }
     toast('ARRÊTÉ', 'Amende ' + fmt(fine) + (bail ? ', ' + GF + ' a payé ta caution : armes gardées' : ', armes saisies'));
   }
@@ -337,7 +337,7 @@ function startGame(sv) {
   player = makePed(home.x, home.y + 14, 'player');
   Object.assign(player, { col: '#ffffff', hat: null, ammo: [Infinity, 0, 30, 0, 0, 0, 0, 0], wp: 0, punch: 0 });
   if (sv) {
-    Object.assign(G, { money: sv.money, done: sv.done, story: sv.story || 0, fight: sv.fight || 0, pk: sv.pk || [], style: sv.style || G.style, time: sv.time || G.time, stats: sv.stats || G.stats }); Object.assign(G.gf, sv.gf);
+    Object.assign(G, { money: sv.money, done: sv.done, story: sv.story || 0, fight: sv.fight || 0, pk: sv.pk || [], style: sv.style || G.style, time: sv.time || G.time, stats: sv.stats || G.stats, apts: sv.apts || [] }); Object.assign(G.gf, sv.gf);
     player.ammo = sv.ammo.map(a => a < 0 ? Infinity : a); player.col = G.style.col; player.hat = G.style.hat;
     pickups = pickups.filter(k => k.type !== 'package' || !G.pk.includes(k.id));
   }

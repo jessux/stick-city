@@ -79,7 +79,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d0f14;color:#fff;fon
     <b>E</b><span>Interagir (missions, boutiques)</span>
     <b>Espace</b><span>Frein à main</span>
     <b>H</b><span>Klaxon</span>
-    <b>B</b><span>Embrasser Inès (en rendez-vous, ♥ sur la carte)</span>
+    <b>B</b><span>Embrasser Sandra (en rendez-vous, ♥ sur la carte)</span>
     <b>T</b><span>Taxi / justicier / ambulance selon le véhicule</span>
     <b>M</b><span>Carte</span>
     <b>P / Échap</b><span>Pause</span>
@@ -87,10 +87,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d0f14;color:#fff;fon
   <p class="tip">Sur téléphone : joystick à gauche, glisse à droite pour tourner la caméra, boutons à droite. Tiens VISER sur un passant ou une voiture pour le braquer. Tiens-le en paysage.</p>
   <button id="bNew">Nouvelle partie</button><button id="bLoad" class="alt" hidden>Continuer</button>
 </div></div>
-<script src="core.js?v=21"></script>
-<script src="ents.js?v=21"></script>
-<script src="missions.js?v=21"></script>
-<script src="draw.js?v=21"></script>
+<script src="core.js?v=22"></script>
+<script src="ents.js?v=22"></script>
+<script src="missions.js?v=22"></script>
+<script src="draw.js?v=22"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 // Three.js récent (modules) exposé en global pour les scripts classiques, puis la suite est chargée dans l'ordre
@@ -101,7 +101,7 @@ try {
     import('three/addons/postprocessing/UnrealBloomPass.js'), import('three/addons/postprocessing/OutputPass.js'), import('three/addons/loaders/FBXLoader.js')]);
   window.THREE = { ...T, GLTFLoader, SkeletonUtils, Sky, EffectComposer, RenderPass, UnrealBloomPass, OutputPass, FBXLoader };
 } catch (e) { console.warn('3D indisponible, vue du dessus seulement', e); }
-for (const f of ['world3d.js', 'game.js', 'touch.js']) await new Promise(ok => { const e = document.createElement('script'); e.src = f + '?v=21'; e.onload = e.onerror = ok; document.body.appendChild(e); });
+for (const f of ['world3d.js', 'game.js', 'touch.js']) await new Promise(ok => { const e = document.createElement('script'); e.src = f + '?v=22'; e.onload = e.onerror = ok; document.body.appendChild(e); });
 </script>
 </body>
 </html>

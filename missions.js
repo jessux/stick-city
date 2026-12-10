@@ -6,8 +6,10 @@ const POI_DEF = [
   ['spray', 'Carrosserie', '#2ee6a6', '~', .25, .78], ['spray', 'Carrosserie', '#2ee6a6', '~', .66, .24], ['clothes', 'Fringues', '#ff6ad5', 'V', .44, .38],
   ['dealer', 'Concession', '#9ad0ff', 'C', .6, .6], ['boss', 'Le Parrain', '#e8364f', 'B', .28, .5], ['lou', 'Mama Lou', '#b07cff', 'L', .64, .46],
   ['turbo', 'Turbo', '#ffe14a', 'T', .55, .8], ['ring', 'Combats de rue', '#ff4d5e', 'K', .18, .62], ['pizza', 'Pizzeria', '#ff9b45', 'Z', .47, .72],
-  ['gf', 'Chez Inès', '#ff7eb6', '♥', .38, .22], ['club', 'Club Néon', '#c77dff', '♪', .15, .42],
+  ['gf', 'Chez Sandra', '#ff7eb6', '♥', .38, .22], ['club', 'Club Néon', '#c77dff', '♪', .15, .42],
+  ['apt', 'Studio du Port', '#ffd6a5', 'A', .7, .52], ['apt', 'Loft Néon', '#ffd6a5', 'A', .22, .3], ['apt', 'Villa Azur', '#ffd6a5', 'A', .86, .86],
 ];
+const APT_PRICE = { 'Studio du Port': 8000, 'Loft Néon': 20000, 'Villa Azur': 50000 };
 function placePOIs() {
   for (const [type, name, col, ico, fx, fy] of POI_DEF) { const d = findDoor(fx * WORLD, fy * WORLD); POIS.push({ type, name, col, ico, x: d.x, y: d.y }); }
 }
@@ -396,6 +398,7 @@ function interact() {
   else if (p.type === 'ring') fightMenu();
   else if (p.type === 'pizza') pizzaMenu();
   else if (p.type === 'gf') gfMenu();
+  else if (p.type === 'apt') aptMenu(p);
   else if (p.type === 'club') clubMenu();
   else if (CONTACTS[p.type]) brief(p.type);
 }
@@ -424,13 +427,13 @@ function offer(name, m, st) {
 // ---------- sauvegarde (localStorage, peut être absent) ----------
 const SAVE_KEY = 'stickcity-v1';
 function save() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: G.seed, money: G.money, ammo: player.ammo.map(a => a === Infinity ? -1 : a), done: G.done, story: G.story, fight: G.fight, pk: G.pk, style: G.style, time: G.time, stats: G.stats, gf: { met: G.gf.met, love: G.gf.love } })); } catch (e) { }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: G.seed, money: G.money, ammo: player.ammo.map(a => a === Infinity ? -1 : a), done: G.done, story: G.story, fight: G.fight, pk: G.pk, style: G.style, time: G.time, stats: G.stats, apts: G.apts, gf: { met: G.gf.met, love: G.gf.love } })); } catch (e) { }
 }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
 
-// ---------- Inès, la copine : rendez-vous, cadeaux, bisous, nuits chez elle ----------
+// ---------- Sandra, la copine : rendez-vous, cadeaux, bisous, nuits chez elle ----------
 // G.gf = { met, love 0-100, miss (minutes sans la voir) } ; pendant un rendez-vous, `gf` est son piéton qui te suit (et monte en voiture)
-const GF = 'Inès';
+const GF = 'Sandra';
 let gf = null;
 const gfWith = () => gf && !gf.dead && dist(gf, player) < 120;
 function love(d, why) { G.gf.love = clamp(G.gf.love + d, 0, 100); note(`♥ ${why}  (${d > 0 ? '+' : ''}${d})`); }
@@ -447,9 +450,9 @@ function gfEndDate(keep) { // keep : elle reste dans la rue (blessée, en fuite)
 }
 function gfMenu() {
   const g = G.gf, h = Math.floor(G.time / 60), night = h >= 20 || h < 6;
-  if (!g.met) return openMenu(GF, "Inès : C'est toi, le nouveau dont tout le quartier parle ? Tu n'as pas l'air si terrible… Tu m'invites à sortir ?", [
+  if (!g.met) return openMenu(GF, GF + " : C'est toi, le nouveau dont tout le quartier parle ? Tu n'as pas l'air si terrible… Tu m'invites à sortir ?", [
     { label: 'Lui proposer un rendez-vous', fn: () => { g.met = true; g.love = 15; startDate(); } }]);
-  const say = g.love < 30 ? 'Inès : Alors, tu m\'emmènes où ce soir ?' : g.love < 60 ? 'Inès : Je pensais justement à toi…' : 'Inès : Te voilà enfin, mon cœur.';
+  const say = GF + (g.love < 30 ? ' : Alors, tu m\'emmènes où ce soir ?' : g.love < 60 ? ' : Je pensais justement à toi…' : ' : Te voilà enfin, mon cœur.');
   openMenu(`${GF}  ♥ ${Math.round(g.love)} %`, say, [
     gf ? { label: 'La raccompagner', fn: () => { love(4, 'Belle soirée'); gfEndDate(); } } : { label: 'Sortir avec elle', fn: () => startDate() },
     { label: 'Lui offrir des fleurs', right: fmt(100), disabled: G.money < 100 || g.giftT > 0, fn: buy(100, () => { g.giftT = 240; love(6, 'Elle adore les fleurs'); }, gfMenu) },
@@ -494,9 +497,9 @@ function updateGf(dt) {
   }
 }
 
-// ---------- cinématique : la nuit chez Inès, façon bande-annonce (sensuel mais jamais explicite : on coupe aux stores) ----------
+// ---------- cinématique : la nuit chez Sandra (ou dans ton appart), façon bande-annonce (sensuel mais jamais explicite : on coupe aux stores) ----------
 const CINE_END = 24;
-function nightDone() { gfEndDate(); G.time = 8 * 60; player.hp = 100; love(5, 'Une nuit ensemble'); toast('LE LENDEMAIN MATIN', GF + " t'a préparé un café"); save(); }
+function nightDone(mine) { gfEndDate(); G.time = 8 * 60; player.hp = 100; love(mine ? 8 : 5, mine ? 'Une nuit chez toi' : 'Une nuit ensemble'); toast('LE LENDEMAIN MATIN', GF + " t'a préparé un café"); save(); }
 function cineMusic(len) { // slow jazzy synthétisé : nappes, basse, charleston feutré, solo « saxo »
   if (!AC || muted) return null;
   const t0 = AC.currentTime + .05, M = AC.createGain(), B = .8, hz = n => 440 * 2 ** ((n - 69) / 12);
@@ -520,15 +523,15 @@ function cineMusic(len) { // slow jazzy synthétisé : nappes, basse, charleston
     note('sawtooth', n, b * B, d * B, .05, 1500, 4);
   return M;
 }
-function nightCine() {
-  const h = nearestPOI('gf'); let dir = null, wall = 99;
+function nightCine(h = nearestPOI('gf'), mine = false) {
+  let dir = null, wall = 99;
   for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; for (let l = 4; l < 70; l += 2) if (solidAt(h.x + Math.cos(a) * l, h.y + Math.sin(a) * l)) { if (l < wall) { wall = l; dir = a; } break; } }
-  if (!R3.on || dir === null) return nightDone(); // vue du dessus : pas de cinématique
+  if (!R3.on || dir === null) return nightDone(mine); // vue du dessus : pas de cinématique
   if (!gf) startDate();
   const ux = Math.cos(dir), uy = Math.sin(dir), door = { x: h.x + ux * (wall - 3), y: h.y + uy * (wall - 3) }; // u : vers l'immeuble
   let far = 40; for (let l = 40; l <= 140; l += 5) { if (solidAt(door.x - ux * l, door.y - uy * l)) break; far = l - 6; }
   peds = peds.filter(p => p === gf || p.persist || dist(p, h) > 90);
-  G.cine = { t: 0, h, door, ux, uy, sx: -uy, sy: ux, far, t0: G.time, wp: player.wp, cam: null, lamp: null, music: cineMusic(CINE_END) };
+  G.cine = { t: 0, mine, h, door, ux, uy, sx: -uy, sy: ux, far, t0: G.time, wp: player.wp, cam: null, lamp: null, music: cineMusic(CINE_END) };
   renderer.domElement.style.filter = 'saturate(1.25) contrast(1.08) sepia(.12)'; // étalonnage chaud
   player.wp = 0; mouse.down = false; view3.aim = false; G.notes.length = 0;
 }
@@ -570,7 +573,7 @@ function cineEnd() {
   const c = G.cine; G.cine = null; player.wp = c.wp; renderer.domElement.style.filter = '';
   if (c.music) { const n = AC.currentTime; c.music.gain.cancelScheduledValues(n); c.music.gain.setValueAtTime(c.music.gain.value, n); c.music.gain.linearRampToValueAtTime(0, n + .5); setTimeout(() => c.music.disconnect(), 700); }
   player.x = c.h.x; player.y = c.h.y; player.vx = player.vy = 0; player.face = view3.yaw = Math.atan2(-c.uy, -c.ux);
-  nightDone();
+  nightDone(c.mine);
 }
 const CINE_SUBS = [[.7, 3, GF + ' : Tu montes boire un dernier verre ?'], [3.2, 5.8, GF + ' : … ou tu as peur de moi ?'], [6.6, 8.8, GF + ' : Viens…'],
   [16, 18.5, '~ La nuit passe… ~'], [19.8, 21.8, GF + ' : Bonjour, toi… Bien dormi ?'], [21.9, 23.6, GF + " : Reviens ce soir. Je n'en ai pas fini avec toi."]];
@@ -586,7 +589,21 @@ function drawCine() {
   const vg = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .95); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.6)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
   if (fade > 0) { ctx.fillStyle = `rgba(0,0,0,${clamp(fade, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
-  const s = CINE_SUBS.find(([a, b]) => t > a && t < b);
+  const s = (G.cine.mine ? CINE_SUBS_MINE : CINE_SUBS).find(([a, b]) => t > a && t < b);
   if (s) txt(s[2], W / 2, H - bh / 2 + 7, `${s[2][0] === '~' ? 'italic ' : ''}500 ${clamp(W / 52, 16, 22)}px ${F}`, '#fff', 'center');
   txt('[Espace] passer', W - 20, bh / 2 + 5, `500 13px ${F}`, 'rgba(255,255,255,.45)', 'right');
+}
+const CINE_SUBS_MINE = [[.7, 3, GF + " : Alors c'est ici, ton nouveau chez-toi ?"], [3.2, 5.8, GF + ' : Fais-moi visiter… en commençant par la chambre.'], [6.6, 8.8, GF + ' : Viens…'],
+  [16, 18.5, '~ La nuit passe… ~'], [19.8, 21.8, GF + " : J'adore ton appart… et la vue."], [21.9, 23.6, GF + ' : Laisse-moi une brosse à dents ici, la prochaine fois.']];
+
+// ---------- appartements : à acheter, pour dormir, sauvegarder et inviter Sandra ----------
+function aptMenu(p) {
+  const own = G.apts.includes(p.name), h = Math.floor(G.time / 60), night = h >= 20 || h < 6, g = G.gf;
+  if (!own) return openMenu(p.name, 'À vendre. Un nid douillet pour toi… et pour ' + GF + '.', [
+    { label: 'Acheter', right: fmt(APT_PRICE[p.name]), disabled: G.money < APT_PRICE[p.name], fn: buy(APT_PRICE[p.name], () => { G.apts.push(p.name); save(); toast('APPART ACHETÉ', p.name); }, () => aptMenu(p)) }]);
+  openMenu(p.name, 'Chez toi.', [
+    { label: 'Sauvegarder', fn: () => { save(); note('Partie sauvegardée'); } },
+    { label: "Dormir jusqu'à 8 h (soins + sauvegarde)", fn: () => { G.time = 8 * 60; player.hp = 100; save(); note('Bien dormi'); } },
+    { label: 'Inviter ' + GF + ' pour la nuit', right: !gfWith() ? 'avec elle' : g.love < 50 ? '♥ 50 %' : night ? '' : 'le soir', disabled: !gfWith() || g.love < 50 || !night, fn: () => nightCine(p, true) },
+  ]);
 }
