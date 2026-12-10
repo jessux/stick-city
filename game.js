@@ -74,7 +74,10 @@ function die(busted) {
   sfx('fail');
 }
 // direction dégagée (ni mur derrière la caméra, ni mur devant) pour la caméra 3D
-const openYaw = () => [0, 1, 2, 3].map(k => k * Math.PI / 2).find(a => !solidAt(player.x - Math.cos(a) * 50, player.y - Math.sin(a) * 50) && !solidAt(player.x + Math.cos(a) * 60, player.y + Math.sin(a) * 60)) || 0;
+// ponytail: 4 directions seulement, on prend celle qui dégage le plus des deux côtés (plus de mur collé à la caméra)
+const freeLen = (x, y, a, max) => { let s = 10; while (s < max && !solidAt(x + Math.cos(a) * s, y + Math.sin(a) * s)) s += 10; return s; };
+const clearance = a => Math.min(freeLen(player.x, player.y, a, 200), freeLen(player.x, player.y, a + Math.PI, 200));
+const openYaw = () => { let best = 0; for (let k = 1; k < 4; k++) if (clearance(k * Math.PI / 2) > clearance(best)) best = k * Math.PI / 2; return best; };
 function respawn() {
   const busted = G.busted, s = G.stars();
   if (player.car) { player.car.driver = null; player.car = null; }

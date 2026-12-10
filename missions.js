@@ -430,6 +430,9 @@ function save() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ seed: G.seed, money: G.money, ammo: player.ammo.map(a => a === Infinity ? -1 : a), done: G.done, story: G.story, fight: G.fight, pk: G.pk, style: G.style, time: G.time, stats: G.stats, apts: G.apts, gf: { met: G.gf.met, love: G.gf.love } })); } catch (e) { }
 }
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
+// ponytail: autosave toutes les 60 s et à la fermeture ; plus fin (sauver à chaque événement) si besoin
+setInterval(() => { if (G.started) save(); }, 60000);
+addEventListener('pagehide', () => { if (G.started) save(); });
 
 // ---------- Sandra, la copine : rendez-vous, cadeaux, bisous, nuits chez elle ----------
 // G.gf = { met, love 0-100, miss (minutes sans la voir) } ; pendant un rendez-vous, `gf` est son piéton qui te suit (et monte en voiture)
@@ -448,15 +451,15 @@ function gfEndDate(keep) { // keep : elle reste dans la rue (blessée, en fuite)
   if (keep) gf.persist = false; else peds = peds.filter(p => p !== gf);
   gf.gf = false; gf.car = null; gf = null;
 }
-function gfMenu() {
-  const g = G.gf, h = Math.floor(G.time / 60), night = h >= 20 || h < 6;
-  if (!g.met) return openMenu(GF, GF + " : C'est toi, le nouveau dont tout le quartier parle ? Tu n'as pas l'air si terrible… Tu m'invites à sortir ?", [
 function gfWalkHome() { // plus la sortie a duré, plus elle est contente ; un aller-retour express ne rapporte rien
   const d = gf.dateT || 0, n = d < 40 ? 0 : clamp(Math.round(d / 30), 3, 10);
   if (n) { love(n, 'Tu as raccompagné ' + GF); toast('BELLE SOIRÉE', '♥ +' + n); G.heart = { x: gf.x, y: gf.y, t: 2 }; sfx('pick'); }
   else note(GF + ' : Déjà ? On vient à peine de sortir…');
   gfEndDate();
 }
+function gfMenu() {
+  const g = G.gf, h = Math.floor(G.time / 60), night = h >= 20 || h < 6;
+  if (!g.met) return openMenu(GF, GF + " : C'est toi, le nouveau dont tout le quartier parle ? Tu n'as pas l'air si terrible… Tu m'invites à sortir ?", [
     { label: 'Lui proposer un rendez-vous', fn: () => { g.met = true; g.love = 15; startDate(); } }]);
   const say = GF + (g.love < 30 ? ' : Alors, tu m\'emmènes où ce soir ?' : g.love < 60 ? ' : Je pensais justement à toi…' : ' : Te voilà enfin, mon cœur.');
   openMenu(`${GF}  ♥ ${Math.round(g.love)} %`, say, [
